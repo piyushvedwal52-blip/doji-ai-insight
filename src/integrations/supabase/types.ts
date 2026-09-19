@@ -14,7 +14,60 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      daily_brief_items: {
+        Row: {
+          category: string
+          created_at: string
+          headline_english: string
+          headline_hindi: string
+          headline_hinglish: string
+          id: string
+          published_at: string
+          reliability_score: number
+          source_name: string
+          source_url: string
+          summary_english: string
+          summary_hindi: string
+          summary_hinglish: string
+          verification_notes: string
+          verified: boolean
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          headline_english: string
+          headline_hindi: string
+          headline_hinglish: string
+          id?: string
+          published_at: string
+          reliability_score: number
+          source_name: string
+          source_url: string
+          summary_english: string
+          summary_hindi: string
+          summary_hinglish: string
+          verification_notes: string
+          verified?: boolean
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          headline_english?: string
+          headline_hindi?: string
+          headline_hinglish?: string
+          id?: string
+          published_at?: string
+          reliability_score?: number
+          source_name?: string
+          source_url?: string
+          summary_english?: string
+          summary_hindi?: string
+          summary_hinglish?: string
+          verification_notes?: string
+          verified?: boolean
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

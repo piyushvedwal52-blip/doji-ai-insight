@@ -1,11 +1,214 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { CheckCircle2, ChevronDown, Ellipsis, Languages } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { getDailyBriefItems, type DailyBriefItem } from "@/lib/daily-brief.functions";
+import { cn } from "@/lib/utils";
+
+const categories = [
+  "All",
+  "Global",
+  "India",
+  "AI",
+  "Technology",
+  "Startup",
+  "Business",
+  "Government Policies",
+  "Economic News",
+  "Other",
+] as const;
+
+const languages = ["Hindi", "English", "Hinglish"] as const;
+type Language = (typeof languages)[number];
 
 export const Route = createFileRoute("/daily-brief")({
+  loader: () => getDailyBriefItems(),
+  errorComponent: () => <BriefMessage title="Daily Brief unavailable" detail="Verified news could not be loaded. Please try again shortly." />,
+  notFoundComponent: () => <BriefMessage title="Daily Brief not found" detail="This page is not available." />,
   head: () => ({ meta: [
     { title: "Daily Brief — DOJI" }, { name: "description", content: "Verified global, India, AI, and technology news from DOJI." },
     { property: "og:title", content: "Daily Brief — DOJI" }, { property: "og:description", content: "Verified and important news, powered by DOJI intelligence." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
   ] }),
-  component: () => <PlaceholderPage title="Daily Brief" />,
+  component: DailyBrief,
 });
+
+function BriefMessage({ title, detail }: { title: string; detail: string }) {
+  return (
+    <div className="mx-auto max-w-[1380px] p-4 sm:p-6 lg:p-8">
+      <div className="rounded-lg border border-border bg-surface p-8">
+        <h1 className="text-2xl font-extrabold text-foreground">{title}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{detail}</p>
+      </div>
+    </div>
+  );
+}
+
+function localized(item: DailyBriefItem, language: Language) {
+  if (language === "Hindi") return { headline: item.headline_hindi, summary: item.summary_hindi };
+  if (language === "Hinglish") return { headline: item.headline_hinglish, summary: item.summary_hinglish };
+  return { headline: item.headline_english, summary: item.summary_english };
+}
+
+function relativeTime(value: string) {
+  const elapsed = Date.now() - new Date(value).getTime();
+  const minutes = Math.max(1, Math.floor(elapsed / 60_000));
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+function dateLabel(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return new Intl.DateTimeFormat("en", { day: "numeric", month: "long", year: "numeric" }).format(date);
+}
+
+function LanguageMenu({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const close = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  return (
+    <div ref={menuRef} className="relative shrink-0">
+      <Button variant="outline" size="icon" aria-label="Daily Brief options" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <Ellipsis className="size-5" />
+      </Button>
+      {open ? (
+        <div className="absolute right-0 top-12 z-40 w-44 rounded-lg border border-border bg-popover p-2 shadow-card">
+          <div className="flex items-center gap-2 px-2 py-2 text-xs font-extrabold text-foreground">
+            <Languages className="size-4 text-primary" /> Language
+          </div>
+          <div className="space-y-1" role="radiogroup" aria-label="Brief language">
+            {languages.map((option) => (
+              <Button
+                key={option}
+                type="button"
+                variant="ghost"
+                role="radio"
+                aria-checked={language === option}
+                onClick={() => {
+                  onChange(option);
+                  setOpen(false);
+                }}
+                className={cn("h-9 w-full justify-between px-2.5 text-sm", language === option && "bg-accent text-primary")}
+              >
+                {option}
+                {language === option ? <CheckCircle2 className="size-4" /> : null}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function NewsCard({ item, language }: { item: DailyBriefItem; language: Language }) {
+  const copy = localized(item, language);
+  return (
+    <article className="flex min-h-56 flex-col rounded-lg border border-border bg-card p-5 shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-blue sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="rounded-full bg-accent px-3 py-1 text-[11px] font-extrabold text-primary">{item.category} News</span>
+        <span className="flex items-center gap-1.5 text-xs font-bold text-primary"><CheckCircle2 className="size-4" />Verified</span>
+      </div>
+      <h3 className="mt-5 text-lg font-extrabold leading-7 text-foreground sm:text-xl">{copy.headline}</h3>
+      <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted-foreground">{copy.summary}</p>
+      <div className="mt-auto flex items-center gap-2 border-t border-border pt-4 text-xs font-semibold text-muted-foreground">
+        <span className="truncate">{item.source_name}</span><span aria-hidden="true">·</span><time dateTime={item.published_at}>{relativeTime(item.published_at)}</time>
+      </div>
+    </article>
+  );
+}
+
+function DailyBrief() {
+  const items = Route.useLoaderData();
+  const [category, setCategory] = useState<(typeof categories)[number]>("All");
+  const [language, setLanguage] = useState<Language>("English");
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("doji-brief-language");
+    if (languages.includes(saved as Language)) setLanguage(saved as Language);
+  }, []);
+
+  const changeLanguage = (next: Language) => {
+    setLanguage(next);
+    window.localStorage.setItem("doji-brief-language", next);
+  };
+
+  const groups = useMemo(() => {
+    const filtered = category === "All" ? items : items.filter((item) => item.category === category);
+    return filtered.reduce<Record<string, DailyBriefItem[]>>((result, item) => {
+      const label = dateLabel(item.published_at);
+      (result[label] ??= []).push(item);
+      return result;
+    }, {});
+  }, [category, items]);
+
+  return (
+    <div className="mx-auto max-w-[1380px] p-4 sm:p-6 lg:p-8">
+      <header className="border-b border-border pb-6">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-extrabold text-foreground sm:text-4xl">Daily Brief</h1>
+            <p className="mt-2 text-sm text-muted-foreground sm:text-base">Real, verified news from around the world.</p>
+          </div>
+          <LanguageMenu language={language} onChange={changeLanguage} />
+        </div>
+        <div className="mt-6 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="News categories">
+          {categories.map((option) => (
+            <Button
+              key={option}
+              type="button"
+              variant="ghost"
+              role="tab"
+              aria-selected={category === option}
+              onClick={() => setCategory(option)}
+              className={cn(
+                "h-9 shrink-0 rounded-full border border-border px-4 text-xs font-bold text-muted-foreground",
+                category === option && "border-accent bg-accent text-primary",
+              )}
+            >
+              {option}
+            </Button>
+          ))}
+        </div>
+      </header>
+
+      <div className="mt-7 space-y-9">
+        {Object.entries(groups).map(([date, dateItems]) => (
+          <section key={date} aria-labelledby={`date-${date}`}>
+            <div className="mb-4 flex items-center gap-3">
+              <h2 id={`date-${date}`} className="text-sm font-extrabold text-foreground">{date}</h2>
+              <div className="h-px flex-1 bg-border" />
+            </div>
+            <div className="grid gap-4 xl:grid-cols-2">
+              {dateItems.map((item) => <NewsCard key={item.id} item={item} language={language} />)}
+            </div>
+          </section>
+        ))}
+        {Object.keys(groups).length === 0 ? (
+          <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
+            <CheckCircle2 className="mx-auto size-8 text-primary" />
+            <h2 className="mt-4 text-lg font-extrabold text-foreground">No verified stories yet</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">Stories will appear here only after their sources and claims pass verification.</p>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

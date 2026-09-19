@@ -59,7 +59,7 @@ const features = [
 function Index() {
   return (
     <div className="mx-auto max-w-[1540px] space-y-5 p-4 sm:p-6 lg:p-8">
-      <section className="relative isolate min-h-[290px] overflow-hidden rounded-xl border border-border bg-accent px-6 py-10 shadow-card sm:px-10 lg:flex lg:items-center lg:px-12">
+      <section className="relative isolate min-h-[440px] overflow-hidden rounded-xl border border-border bg-accent px-6 py-9 shadow-card sm:px-10 lg:flex lg:min-h-[290px] lg:items-center lg:px-12 lg:py-10">
         <div className="relative z-10 max-w-2xl lg:w-[58%]">
           <p className="text-[11px] font-extrabold uppercase text-primary">DOJI — AI Intelligence App</p>
           <h1 className="mt-4 font-display text-4xl font-extrabold leading-tight text-foreground sm:text-5xl">
@@ -74,7 +74,7 @@ function Index() {
           alt="Glowing blue intelligence globe"
           width={1536}
           height={768}
-          className="absolute inset-y-0 right-0 h-full w-full object-cover object-right lg:w-[62%]"
+          className="absolute inset-x-0 bottom-0 h-[58%] w-full object-cover object-right lg:inset-y-0 lg:left-auto lg:h-full lg:w-[62%]"
         />
         <div className="absolute bottom-5 right-5 z-10 max-w-52 rounded-lg border border-background/80 bg-background/85 px-4 py-3 shadow-card backdrop-blur-md sm:bottom-8 sm:right-8">
           <div className="mb-2 flex size-6 items-center justify-center rounded bg-primary text-primary-foreground">

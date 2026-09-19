@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import brainImage from "@/assets/doji-brain.jpg";
 import dailyImage from "@/assets/doji-daily-brief.jpg";
@@ -57,13 +58,43 @@ const features = [
 ];
 
 function Index() {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const hour = now.getHours();
+  const greeting =
+    hour >= 5 && hour < 12
+      ? "Good Morning"
+      : hour >= 12 && hour < 17
+        ? "Good Afternoon"
+        : hour >= 17 && hour < 21
+          ? "Good Evening"
+          : "Good Night";
+  const clock = now.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+
   return (
     <div className="mx-auto max-w-[1540px] space-y-5 p-4 sm:p-6 lg:p-8">
       <section className="relative isolate min-h-[440px] overflow-hidden rounded-xl border border-border bg-accent px-6 py-9 shadow-card sm:px-10 lg:flex lg:min-h-[290px] lg:items-center lg:px-12 lg:py-10">
+        <time
+          dateTime={now.toISOString()}
+          suppressHydrationWarning
+          className="absolute right-6 top-9 z-10 font-display text-sm font-bold text-primary sm:right-10 lg:right-12 lg:top-10"
+        >
+          {clock}
+        </time>
         <div className="relative z-10 max-w-2xl lg:w-[58%]">
           <p className="text-[11px] font-extrabold uppercase text-primary">DOJI — AI Intelligence App</p>
-          <h1 className="mt-4 font-display text-4xl font-extrabold leading-tight text-foreground sm:text-5xl">
-            Good Morning, <span className="text-primary">Piyush</span>
+          <h1 suppressHydrationWarning className="mt-4 font-display text-4xl font-extrabold leading-tight text-foreground sm:text-5xl">
+            {greeting}, <span className="text-primary">Piyush</span>
           </h1>
           <p className="mt-5 max-w-xl text-sm leading-7 text-muted-foreground sm:text-base">
             Your AI-powered hub for real-time news, market insights, deep research and long-term knowledge.

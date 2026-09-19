@@ -144,9 +144,9 @@ function TopBar() {
         <span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary" />
       </Button>
       <div className="hidden items-center gap-2 border-l border-border pl-4 sm:flex">
-        <Avatar className="size-9">
-          <AvatarFallback className="bg-primary text-xs font-bold text-primary-foreground">P</AvatarFallback>
-        </Avatar>
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+          P
+        </div>
         <span className="text-sm font-bold text-foreground">Piyush</span>
         <ChevronDown className="size-4 text-muted-foreground" />
       </div>

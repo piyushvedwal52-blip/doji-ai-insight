@@ -10,33 +10,81 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BrainRouteImport } from './routes/brain'
+import { Route as DailyBriefRouteImport } from './routes/daily-brief'
+import { Route as DeepResearchRouteImport } from './routes/deep-research'
+import { Route as MarketIntelligenceRouteImport } from './routes/market-intelligence'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BrainRoute = BrainRouteImport.update({
+  id: '/brain',
+  path: '/brain',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DailyBriefRoute = DailyBriefRouteImport.update({
+  id: '/daily-brief',
+  path: '/daily-brief',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeepResearchRoute = DeepResearchRouteImport.update({
+  id: '/deep-research',
+  path: '/deep-research',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketIntelligenceRoute = MarketIntelligenceRouteImport.update({
+  id: '/market-intelligence',
+  path: '/market-intelligence',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/brain': typeof BrainRoute
+  '/daily-brief': typeof DailyBriefRoute
+  '/deep-research': typeof DeepResearchRoute
+  '/market-intelligence': typeof MarketIntelligenceRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/brain': typeof BrainRoute
+  '/daily-brief': typeof DailyBriefRoute
+  '/deep-research': typeof DeepResearchRoute
+  '/market-intelligence': typeof MarketIntelligenceRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/brain': typeof BrainRoute
+  '/daily-brief': typeof DailyBriefRoute
+  '/deep-research': typeof DeepResearchRoute
+  '/market-intelligence': typeof MarketIntelligenceRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    '/' | '/brain' | '/daily-brief' | '/deep-research' | '/market-intelligence'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    '/' | '/brain' | '/daily-brief' | '/deep-research' | '/market-intelligence'
+  id:
+    | '__root__'
+    | '/'
+    | '/brain'
+    | '/daily-brief'
+    | '/deep-research'
+    | '/market-intelligence'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BrainRoute: typeof BrainRoute
+  DailyBriefRoute: typeof DailyBriefRoute
+  DeepResearchRoute: typeof DeepResearchRoute
+  MarketIntelligenceRoute: typeof MarketIntelligenceRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +96,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/brain': {
+      id: '/brain'
+      path: '/brain'
+      fullPath: '/brain'
+      preLoaderRoute: typeof BrainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/daily-brief': {
+      id: '/daily-brief'
+      path: '/daily-brief'
+      fullPath: '/daily-brief'
+      preLoaderRoute: typeof DailyBriefRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deep-research': {
+      id: '/deep-research'
+      path: '/deep-research'
+      fullPath: '/deep-research'
+      preLoaderRoute: typeof DeepResearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/market-intelligence': {
+      id: '/market-intelligence'
+      path: '/market-intelligence'
+      fullPath: '/market-intelligence'
+      preLoaderRoute: typeof MarketIntelligenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BrainRoute: BrainRoute,
+  DailyBriefRoute: DailyBriefRoute,
+  DeepResearchRoute: DeepResearchRoute,
+  MarketIntelligenceRoute: MarketIntelligenceRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -14,7 +14,6 @@ import {
 import { useState, type ReactNode } from "react";
 
 import mountains from "@/assets/doji-mountains.jpg";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -73,9 +72,9 @@ function Navigation({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
 function AccountChip() {
   return (
     <div className="flex items-center gap-3 border-t border-border pt-5">
-      <Avatar className="size-10 border border-border shadow-sm">
-        <AvatarFallback className="bg-primary text-sm font-bold text-primary-foreground">P</AvatarFallback>
-      </Avatar>
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-primary text-sm font-bold text-primary-foreground shadow-sm">
+        P
+      </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-foreground">Piyush</p>
         <p className="text-xs text-muted-foreground">Free Plan</p>
@@ -144,9 +143,9 @@ function TopBar() {
         <span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary" />
       </Button>
       <div className="hidden items-center gap-2 border-l border-border pl-4 sm:flex">
-        <Avatar className="size-9">
-          <AvatarFallback className="bg-primary text-xs font-bold text-primary-foreground">P</AvatarFallback>
-        </Avatar>
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+          P
+        </div>
         <span className="text-sm font-bold text-foreground">Piyush</span>
         <ChevronDown className="size-4 text-muted-foreground" />
       </div>

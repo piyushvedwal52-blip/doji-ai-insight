@@ -73,9 +73,9 @@ function Navigation({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
 function AccountChip() {
   return (
     <div className="flex items-center gap-3 border-t border-border pt-5">
-      <Avatar className="size-10 border border-border shadow-sm">
-        <AvatarFallback className="bg-primary text-sm font-bold text-primary-foreground">P</AvatarFallback>
-      </Avatar>
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-primary text-sm font-bold text-primary-foreground shadow-sm">
+        P
+      </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-foreground">Piyush</p>
         <p className="text-xs text-muted-foreground">Free Plan</p>

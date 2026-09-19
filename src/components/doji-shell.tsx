@@ -14,7 +14,6 @@ import {
 import { useState, type ReactNode } from "react";
 
 import mountains from "@/assets/doji-mountains.jpg";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";

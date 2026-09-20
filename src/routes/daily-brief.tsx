@@ -260,7 +260,17 @@ function DailyBrief() {
             </div>
           </section>
         ))}
-        {Object.keys(groups).length === 0 ? (
+        {!loading && notices.length > 0 ? (
+          <div className="grid gap-4 xl:grid-cols-2">
+            {notices.map((notice) => (
+              <article key={notice.category} className="rounded-lg border border-border bg-card p-5 shadow-card sm:p-6">
+                <span className="rounded-full bg-accent px-3 py-1 text-[11px] font-extrabold text-primary">{notice.category} News</span>
+                <p className="mt-4 text-sm leading-6 text-muted-foreground">{notice.message}</p>
+              </article>
+            ))}
+          </div>
+        ) : null}
+        {!loading && Object.keys(groups).length === 0 && notices.length === 0 ? (
           <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
             <CheckCircle2 className="mx-auto size-8 text-primary" />
             <h2 className="mt-4 text-lg font-extrabold text-foreground">No verified stories yet</h2>

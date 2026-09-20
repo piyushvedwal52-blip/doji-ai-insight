@@ -1,0 +1,47 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+
+const BodySchema = z.object({
+  categories: z.array(z.string().min(1)).min(1).max(12),
+});
+
+export const Route = createFileRoute("/api/daily-brief")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const { buildDailyBrief, BRIEF_CATEGORIES } = await import("@/lib/daily-brief-live.server");
+        type BriefCategory = (typeof BRIEF_CATEGORIES)[number];
+
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return Response.json({ error: "Invalid request." }, { status: 400 });
+        }
+
+        const parsed = BodySchema.safeParse(body);
+        if (!parsed.success) {
+          return Response.json({ error: "Invalid request." }, { status: 400 });
+        }
+
+        const requested = parsed.data.categories.filter((value): value is BriefCategory =>
+          (BRIEF_CATEGORIES as readonly string[]).includes(value),
+        );
+        if (requested.length === 0) {
+          return Response.json({ error: "Invalid request." }, { status: 400 });
+        }
+
+        try {
+          const results = await buildDailyBrief(requested);
+          return Response.json(
+            { generatedAt: new Date().toISOString(), results },
+            { headers: { "cache-control": "no-store" } },
+          );
+        } catch (error) {
+          console.error("[api/daily-brief]", error);
+          return Response.json({ error: "Service temporarily unavailable. Please try again." }, { status: 503 });
+        }
+      },
+    },
+  },
+});

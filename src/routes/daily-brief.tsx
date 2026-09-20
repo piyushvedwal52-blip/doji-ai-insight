@@ -155,7 +155,8 @@ function NewsCard({ item, language }: { item: DailyBriefItem; language: Language
 }
 
 function DailyBrief() {
-  const items = Route.useLoaderData();
+  const [results, setResults] = useState<CategoryResult[]>([]);
+  const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<(typeof categories)[number]>("All");
   const [language, setLanguage] = useState<Language>("English");
 
@@ -164,19 +165,51 @@ function DailyBrief() {
     if (languages.includes(saved as Language)) setLanguage(saved as Language);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const response = await fetch("/api/daily-brief", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ categories: categories.filter((option) => option !== "All") }),
+        });
+        const payload = (await response.json()) as { results?: CategoryResult[] };
+        if (active) setResults(payload.results ?? []);
+      } catch {
+        if (active) setResults([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const changeLanguage = (next: Language) => {
     setLanguage(next);
     window.localStorage.setItem("doji-brief-language", next);
   };
 
+  const visible = useMemo(
+    () => (category === "All" ? results : results.filter((result) => result.category === category)),
+    [category, results],
+  );
+
   const groups = useMemo(() => {
-    const filtered = category === "All" ? items : items.filter((item) => item.category === category);
-    return filtered.reduce<Record<string, DailyBriefItem[]>>((result, item) => {
+    const items = visible.flatMap((result) => result.items);
+    items.sort((a, b) => new Date(b.published_at).getTime() - new Date(a.published_at).getTime());
+    return items.reduce<Record<string, DailyBriefItem[]>>((grouped, item) => {
       const label = dateLabel(item.published_at);
-      (result[label] ??= []).push(item);
-      return result;
+      (grouped[label] ??= []).push(item);
+      return grouped;
     }, {});
-  }, [category, items]);
+  }, [visible]);
+
+  const notices = visible.filter((result) => result.status !== "ok");
 
   return (
     <div className="mx-auto max-w-[1380px] p-4 sm:p-6 lg:p-8">

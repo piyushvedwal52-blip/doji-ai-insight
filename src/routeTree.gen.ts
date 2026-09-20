@@ -14,6 +14,7 @@ import { Route as BrainRouteImport } from './routes/brain'
 import { Route as DailyBriefRouteImport } from './routes/daily-brief'
 import { Route as DeepResearchRouteImport } from './routes/deep-research'
 import { Route as MarketIntelligenceRouteImport } from './routes/market-intelligence'
+import { Route as ApiDailyBriefRouteImport } from './routes/api/daily-brief'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const MarketIntelligenceRoute = MarketIntelligenceRouteImport.update({
   path: '/market-intelligence',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDailyBriefRoute = ApiDailyBriefRouteImport.update({
+  id: '/api/daily-brief',
+  path: '/api/daily-brief',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/daily-brief': typeof DailyBriefRoute
   '/deep-research': typeof DeepResearchRoute
   '/market-intelligence': typeof MarketIntelligenceRoute
+  '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/daily-brief': typeof DailyBriefRoute
   '/deep-research': typeof DeepResearchRoute
   '/market-intelligence': typeof MarketIntelligenceRoute
+  '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
 }
 export interface FileRoutesById {
@@ -70,6 +78,7 @@ export interface FileRoutesById {
   '/daily-brief': typeof DailyBriefRoute
   '/deep-research': typeof DeepResearchRoute
   '/market-intelligence': typeof MarketIntelligenceRoute
+  '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
 }
 export interface FileRouteTypes {
@@ -80,6 +89,7 @@ export interface FileRouteTypes {
     | '/daily-brief'
     | '/deep-research'
     | '/market-intelligence'
+    | '/api/daily-brief'
     | '/api/health'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -88,6 +98,7 @@ export interface FileRouteTypes {
     | '/daily-brief'
     | '/deep-research'
     | '/market-intelligence'
+    | '/api/daily-brief'
     | '/api/health'
   id:
     | '__root__'
@@ -96,6 +107,7 @@ export interface FileRouteTypes {
     | '/daily-brief'
     | '/deep-research'
     | '/market-intelligence'
+    | '/api/daily-brief'
     | '/api/health'
   fileRoutesById: FileRoutesById
 }
@@ -105,6 +117,7 @@ export interface RootRouteChildren {
   DailyBriefRoute: typeof DailyBriefRoute
   DeepResearchRoute: typeof DeepResearchRoute
   MarketIntelligenceRoute: typeof MarketIntelligenceRoute
+  ApiDailyBriefRoute: typeof ApiDailyBriefRoute
   ApiHealthRoute: typeof ApiHealthRoute
 }
 
@@ -145,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MarketIntelligenceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/daily-brief': {
+      id: '/api/daily-brief'
+      path: '/api/daily-brief'
+      fullPath: '/api/daily-brief'
+      preLoaderRoute: typeof ApiDailyBriefRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -161,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   DailyBriefRoute: DailyBriefRoute,
   DeepResearchRoute: DeepResearchRoute,
   MarketIntelligenceRoute: MarketIntelligenceRoute,
+  ApiDailyBriefRoute: ApiDailyBriefRoute,
   ApiHealthRoute: ApiHealthRoute,
 }
 export const routeTree = rootRouteImport

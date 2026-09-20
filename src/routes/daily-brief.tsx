@@ -3,8 +3,28 @@ import { CheckCircle2, ChevronDown, Ellipsis, Languages } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { getDailyBriefItems, type DailyBriefItem } from "@/lib/daily-brief.functions";
 import { cn } from "@/lib/utils";
+
+type DailyBriefItem = {
+  id: string;
+  category: string;
+  headline_english: string;
+  headline_hindi: string;
+  headline_hinglish: string;
+  summary_english: string;
+  summary_hindi: string;
+  summary_hinglish: string;
+  source_name: string;
+  source_url: string;
+  published_at: string;
+};
+
+type CategoryResult = {
+  category: string;
+  status: "ok" | "empty" | "failed";
+  message?: string;
+  items: DailyBriefItem[];
+};
 
 const categories = [
   "All",
@@ -23,7 +43,6 @@ const languages = ["Hindi", "English", "Hinglish"] as const;
 type Language = (typeof languages)[number];
 
 export const Route = createFileRoute("/daily-brief")({
-  loader: () => getDailyBriefItems(),
   errorComponent: () => <BriefMessage title="Daily Brief unavailable" detail="Verified news could not be loaded. Please try again shortly." />,
   notFoundComponent: () => <BriefMessage title="Daily Brief not found" detail="This page is not available." />,
   head: () => ({ meta: [
@@ -136,7 +155,8 @@ function NewsCard({ item, language }: { item: DailyBriefItem; language: Language
 }
 
 function DailyBrief() {
-  const items = Route.useLoaderData();
+  const [results, setResults] = useState<CategoryResult[]>([]);
+  const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<(typeof categories)[number]>("All");
   const [language, setLanguage] = useState<Language>("English");
 
@@ -145,19 +165,51 @@ function DailyBrief() {
     if (languages.includes(saved as Language)) setLanguage(saved as Language);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const response = await fetch("/api/daily-brief", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ categories: categories.filter((option) => option !== "All") }),
+        });
+        const payload = (await response.json()) as { results?: CategoryResult[] };
+        if (active) setResults(payload.results ?? []);
+      } catch {
+        if (active) setResults([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const changeLanguage = (next: Language) => {
     setLanguage(next);
     window.localStorage.setItem("doji-brief-language", next);
   };
 
+  const visible = useMemo(
+    () => (category === "All" ? results : results.filter((result) => result.category === category)),
+    [category, results],
+  );
+
   const groups = useMemo(() => {
-    const filtered = category === "All" ? items : items.filter((item) => item.category === category);
-    return filtered.reduce<Record<string, DailyBriefItem[]>>((result, item) => {
+    const items = visible.flatMap((result) => result.items);
+    items.sort((a, b) => new Date(b.published_at).getTime() - new Date(a.published_at).getTime());
+    return items.reduce<Record<string, DailyBriefItem[]>>((grouped, item) => {
       const label = dateLabel(item.published_at);
-      (result[label] ??= []).push(item);
-      return result;
+      (grouped[label] ??= []).push(item);
+      return grouped;
     }, {});
-  }, [category, items]);
+  }, [visible]);
+
+  const notices = visible.filter((result) => result.status !== "ok");
 
   return (
     <div className="mx-auto max-w-[1380px] p-4 sm:p-6 lg:p-8">
@@ -190,6 +242,13 @@ function DailyBrief() {
       </header>
 
       <div className="mt-7 space-y-9">
+        {loading ? (
+          <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
+            <CheckCircle2 className="mx-auto size-8 animate-pulse text-primary" />
+            <h2 className="mt-4 text-lg font-extrabold text-foreground">Generating your brief</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">Gathering and verifying stories, one category at a time.</p>
+          </div>
+        ) : null}
         {Object.entries(groups).map(([date, dateItems]) => (
           <section key={date} aria-labelledby={`date-${date}`}>
             <div className="mb-4 flex items-center gap-3">
@@ -201,7 +260,17 @@ function DailyBrief() {
             </div>
           </section>
         ))}
-        {Object.keys(groups).length === 0 ? (
+        {!loading && notices.length > 0 ? (
+          <div className="grid gap-4 xl:grid-cols-2">
+            {notices.map((notice) => (
+              <article key={notice.category} className="rounded-lg border border-border bg-card p-5 shadow-card sm:p-6">
+                <span className="rounded-full bg-accent px-3 py-1 text-[11px] font-extrabold text-primary">{notice.category} News</span>
+                <p className="mt-4 text-sm leading-6 text-muted-foreground">{notice.message}</p>
+              </article>
+            ))}
+          </div>
+        ) : null}
+        {!loading && Object.keys(groups).length === 0 && notices.length === 0 ? (
           <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
             <CheckCircle2 className="mx-auto size-8 text-primary" />
             <h2 className="mt-4 text-lg font-extrabold text-foreground">No verified stories yet</h2>

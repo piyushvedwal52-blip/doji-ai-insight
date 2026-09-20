@@ -242,6 +242,13 @@ function DailyBrief() {
       </header>
 
       <div className="mt-7 space-y-9">
+        {loading ? (
+          <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
+            <CheckCircle2 className="mx-auto size-8 animate-pulse text-primary" />
+            <h2 className="mt-4 text-lg font-extrabold text-foreground">Generating your brief</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">Gathering and verifying stories, one category at a time.</p>
+          </div>
+        ) : null}
         {Object.entries(groups).map(([date, dateItems]) => (
           <section key={date} aria-labelledby={`date-${date}`}>
             <div className="mb-4 flex items-center gap-3">

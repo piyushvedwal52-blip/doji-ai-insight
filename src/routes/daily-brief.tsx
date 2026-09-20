@@ -3,8 +3,28 @@ import { CheckCircle2, ChevronDown, Ellipsis, Languages } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { getDailyBriefItems, type DailyBriefItem } from "@/lib/daily-brief.functions";
 import { cn } from "@/lib/utils";
+
+type DailyBriefItem = {
+  id: string;
+  category: string;
+  headline_english: string;
+  headline_hindi: string;
+  headline_hinglish: string;
+  summary_english: string;
+  summary_hindi: string;
+  summary_hinglish: string;
+  source_name: string;
+  source_url: string;
+  published_at: string;
+};
+
+type CategoryResult = {
+  category: string;
+  status: "ok" | "empty" | "failed";
+  message?: string;
+  items: DailyBriefItem[];
+};
 
 const categories = [
   "All",
@@ -23,7 +43,6 @@ const languages = ["Hindi", "English", "Hinglish"] as const;
 type Language = (typeof languages)[number];
 
 export const Route = createFileRoute("/daily-brief")({
-  loader: () => getDailyBriefItems(),
   errorComponent: () => <BriefMessage title="Daily Brief unavailable" detail="Verified news could not be loaded. Please try again shortly." />,
   notFoundComponent: () => <BriefMessage title="Daily Brief not found" detail="This page is not available." />,
   head: () => ({ meta: [

@@ -1,0 +1,185 @@
+// Server-only provider router. Secrets are read from server env at call time and
+// never leave this module: callers get sanitized results or a generic error.
+// Never log or return key material.
+
+const SAFE_ERROR = "Service temporarily unavailable. Please try again.";
+const REQUEST_TIMEOUT_MS = 30_000;
+
+export class ProviderUnavailableError extends Error {
+  constructor() {
+    super(SAFE_ERROR);
+    this.name = "ProviderUnavailableError";
+  }
+}
+
+type Attempt = { provider: "gemini" | "groq" | "tavily"; keyName: string; key: string };
+
+function secret(name: string): string | undefined {
+  const value = process.env[name];
+  return value && value.trim() ? value : undefined;
+}
+
+/** Whether a failure justifies moving on to the next provider/key. */
+function isSwitchable(status: number | undefined): boolean {
+  if (status === undefined) return true; // network error or timeout
+  return status === 408 || status === 409 || status === 429 || status >= 500;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Log without credentials: key names only, never values. */
+function logFailure(attempt: Attempt, status: number | undefined) {
+  console.error(
+    `[provider-router] ${attempt.provider} attempt via ${attempt.keyName} failed` +
+      (status !== undefined ? ` (status ${status})` : " (network/timeout)"),
+  );
+}
+
+/**
+ * Runs each candidate at most once, in order, switching on rate limit, quota,
+ * timeout, server error or unavailability. No retry loops.
+ */
+async function runChain<T>(
+  attempts: Attempt[],
+  run: (attempt: Attempt) => Promise<{ ok: true; value: T } | { ok: false; status?: number }>,
+): Promise<T> {
+  for (const attempt of attempts) {
+    let result: { ok: true; value: T } | { ok: false; status?: number };
+    try {
+      result = await run(attempt);
+    } catch {
+      result = { ok: false };
+    }
+    if (result.ok) return result.value;
+    logFailure(attempt, result.status);
+    if (!isSwitchable(result.status)) continue; // still only one try per provider
+  }
+  throw new ProviderUnavailableError();
+}
+
+// ---------------------------------------------------------------- AI text
+
+export type AiTextRequest = {
+  prompt: string;
+  system?: string;
+};
+
+/** Gemini key 1 -> Gemini key 2 -> Groq (fallback only). Returns text only. */
+export async function generateAiText(request: AiTextRequest): Promise<{ text: string }> {
+  const attempts: Attempt[] = [];
+  const gemini1 = secret("GEMINI_API_KEY_1");
+  const gemini2 = secret("GEMINI_API_KEY_2");
+  const groq = secret("GROQ_API_KEY_1");
+  if (gemini1) attempts.push({ provider: "gemini", keyName: "GEMINI_API_KEY_1", key: gemini1 });
+  if (gemini2) attempts.push({ provider: "gemini", keyName: "GEMINI_API_KEY_2", key: gemini2 });
+  if (groq) attempts.push({ provider: "groq", keyName: "GROQ_API_KEY_1", key: groq });
+  if (attempts.length === 0) throw new ProviderUnavailableError();
+
+  return runChain<{ text: string }>(attempts, async (attempt) => {
+    if (attempt.provider === "gemini") {
+      const response = await fetchWithTimeout(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": attempt.key },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: request.prompt }] }],
+            ...(request.system
+              ? { systemInstruction: { parts: [{ text: request.system }] } }
+              : {}),
+          }),
+        },
+      );
+      if (!response.ok) return { ok: false, status: response.status };
+      const payload = (await response.json()) as {
+        candidates?: { content?: { parts?: { text?: string }[] } }[];
+      };
+      const text = (payload.candidates?.[0]?.content?.parts ?? [])
+        .map((part) => part.text ?? "")
+        .join("")
+        .trim();
+      if (!text) return { ok: false, status: 502 };
+      return { ok: true, value: { text } };
+    }
+
+    const response = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${attempt.key}` },
+      body: JSON.stringify({
+        model: "llama-3.3-70b-versatile",
+        messages: [
+          ...(request.system ? [{ role: "system", content: request.system }] : []),
+          { role: "user", content: request.prompt },
+        ],
+      }),
+    });
+    if (!response.ok) return { ok: false, status: response.status };
+    const payload = (await response.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const text = (payload.choices?.[0]?.message?.content ?? "").trim();
+    if (!text) return { ok: false, status: 502 };
+    return { ok: true, value: { text } };
+  });
+}
+
+// ------------------------------------------------------------- Tavily web
+
+export type TavilyResult = { title: string; url: string; content: string };
+
+/**
+ * Web search via Tavily key 1 -> key 2. Call ONLY when Deep Research Website
+ * Mode is ON; when it is OFF no Tavily request must be made.
+ */
+export async function searchWeb(
+  query: string,
+  options: { websiteMode: boolean },
+): Promise<{ results: TavilyResult[] }> {
+  if (!options.websiteMode) return { results: [] };
+
+  const attempts: Attempt[] = [];
+  const key1 = secret("TAVILY_API_KEY_1");
+  const key2 = secret("TAVILY_API_KEY_2");
+  if (key1) attempts.push({ provider: "tavily", keyName: "TAVILY_API_KEY_1", key: key1 });
+  if (key2) attempts.push({ provider: "tavily", keyName: "TAVILY_API_KEY_2", key: key2 });
+  if (attempts.length === 0) throw new ProviderUnavailableError();
+
+  return runChain<{ results: TavilyResult[] }>(attempts, async (attempt) => {
+    const response = await fetchWithTimeout("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${attempt.key}` },
+      body: JSON.stringify({ query, search_depth: "advanced", max_results: 8 }),
+    });
+    if (!response.ok) return { ok: false, status: response.status };
+    const payload = (await response.json()) as {
+      results?: { title?: string; url?: string; content?: string }[];
+    };
+    const results: TavilyResult[] = (payload.results ?? [])
+      .filter((item) => item.url)
+      .map((item) => ({
+        title: item.title ?? "",
+        url: item.url as string,
+        content: item.content ?? "",
+      }));
+    return { ok: true, value: { results } };
+  });
+}
+
+/** Configuration status only — never values. */
+export function getProviderKeyStatus(): Record<string, boolean> {
+  return {
+    TAVILY_API_KEY_1: Boolean(secret("TAVILY_API_KEY_1")),
+    TAVILY_API_KEY_2: Boolean(secret("TAVILY_API_KEY_2")),
+    GEMINI_API_KEY_1: Boolean(secret("GEMINI_API_KEY_1")),
+    GEMINI_API_KEY_2: Boolean(secret("GEMINI_API_KEY_2")),
+    GROQ_API_KEY_1: Boolean(secret("GROQ_API_KEY_1")),
+  };
+}

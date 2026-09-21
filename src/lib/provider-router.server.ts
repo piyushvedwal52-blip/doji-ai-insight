@@ -86,7 +86,7 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
   return runChain<{ text: string }>(attempts, async (attempt) => {
     if (attempt.provider === "gemini") {
       const response = await fetchWithTimeout(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
         {
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": attempt.key },

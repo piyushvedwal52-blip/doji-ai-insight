@@ -133,7 +133,7 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
 
 // ------------------------------------------------------------- Tavily web
 
-export type TavilyResult = { title: string; url: string; content: string };
+export type TavilyResult = { title: string; url: string; content: string; publishedDate?: string };
 
 /**
  * Web search via Tavily key 1 -> key 2. Call ONLY when Deep Research Website
@@ -141,7 +141,7 @@ export type TavilyResult = { title: string; url: string; content: string };
  */
 export async function searchWeb(
   query: string,
-  options: { websiteMode: boolean },
+  options: { websiteMode: boolean; topic?: "general" | "news"; days?: number; maxResults?: number },
 ): Promise<{ results: TavilyResult[] }> {
   if (!options.websiteMode) return { results: [] };
 
@@ -156,11 +156,17 @@ export async function searchWeb(
     const response = await fetchWithTimeout("https://api.tavily.com/search", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${attempt.key}` },
-      body: JSON.stringify({ query, search_depth: "advanced", max_results: 8 }),
+      body: JSON.stringify({
+        query,
+        search_depth: "advanced",
+        max_results: options.maxResults ?? 8,
+        ...(options.topic ? { topic: options.topic } : {}),
+        ...(options.days !== undefined ? { days: options.days } : {}),
+      }),
     });
     if (!response.ok) return { ok: false, status: response.status };
     const payload = (await response.json()) as {
-      results?: { title?: string; url?: string; content?: string }[];
+      results?: { title?: string; url?: string; content?: string; published_date?: string }[];
     };
     const results: TavilyResult[] = (payload.results ?? [])
       .filter((item) => item.url)
@@ -168,6 +174,7 @@ export async function searchWeb(
         title: item.title ?? "",
         url: item.url as string,
         content: item.content ?? "",
+        ...(item.published_date ? { publishedDate: item.published_date } : {}),
       }));
     return { ok: true, value: { results } };
   });

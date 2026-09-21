@@ -154,9 +154,26 @@ function NewsCard({ item, language }: { item: DailyBriefItem; language: Language
   );
 }
 
+const REQUEST_TIMEOUT_MS = 240_000;
+const ALL_CATEGORIES = categories.filter((option) => option !== "All");
+
+async function requestBrief(targets: string[]): Promise<CategoryResult[]> {
+  const response = await fetch("/api/daily-brief", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ categories: targets }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error("request failed");
+  const payload = (await response.json()) as { results?: CategoryResult[] };
+  return payload.results ?? [];
+}
+
 function DailyBrief() {
   const [results, setResults] = useState<CategoryResult[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failedRequest, setFailedRequest] = useState(false);
+  const [retrying, setRetrying] = useState<string[]>([]);
   const [category, setCategory] = useState<(typeof categories)[number]>("All");
   const [language, setLanguage] = useState<Language>("English");
 
@@ -165,29 +182,45 @@ function DailyBrief() {
     if (languages.includes(saved as Language)) setLanguage(saved as Language);
   }, []);
 
+  const loadAll = useRef<() => void>(() => {});
+
   useEffect(() => {
     let active = true;
     const load = async () => {
       setLoading(true);
+      setFailedRequest(false);
       try {
-        const response = await fetch("/api/daily-brief", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ categories: categories.filter((option) => option !== "All") }),
-        });
-        const payload = (await response.json()) as { results?: CategoryResult[] };
-        if (active) setResults(payload.results ?? []);
+        const next = await requestBrief(ALL_CATEGORIES);
+        if (active) setResults(next);
       } catch {
-        if (active) setResults([]);
+        if (active) {
+          setResults([]);
+          setFailedRequest(true);
+        }
       } finally {
         if (active) setLoading(false);
       }
     };
+    loadAll.current = () => void load();
     void load();
     return () => {
       active = false;
     };
   }, []);
+
+  const retryCategories = async (targets: string[]) => {
+    setRetrying(targets);
+    try {
+      const next = await requestBrief(targets);
+      setResults((previous) =>
+        previous.map((result) => next.find((entry) => entry.category === result.category) ?? result),
+      );
+    } catch {
+      // Keep the existing failure message for those categories.
+    } finally {
+      setRetrying([]);
+    }
+  };
 
   const changeLanguage = (next: Language) => {
     setLanguage(next);
@@ -260,17 +293,43 @@ function DailyBrief() {
             </div>
           </section>
         ))}
+        {!loading && failedRequest ? (
+          <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
+            <CheckCircle2 className="mx-auto size-8 text-primary" />
+            <h2 className="mt-4 text-lg font-extrabold text-foreground">Could not load your brief right now</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">Please try again in a moment.</p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => loadAll.current()}
+              className="mt-5 h-9 rounded-full px-4 text-xs font-bold text-primary"
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
         {!loading && notices.length > 0 ? (
           <div className="grid gap-4 xl:grid-cols-2">
             {notices.map((notice) => (
               <article key={notice.category} className="rounded-lg border border-border bg-card p-5 shadow-card sm:p-6">
                 <span className="rounded-full bg-accent px-3 py-1 text-[11px] font-extrabold text-primary">{notice.category} News</span>
                 <p className="mt-4 text-sm leading-6 text-muted-foreground">{notice.message}</p>
+                {notice.status === "failed" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={retrying.includes(notice.category)}
+                    onClick={() => void retryCategories([notice.category])}
+                    className="mt-4 h-9 rounded-full px-4 text-xs font-bold text-primary"
+                  >
+                    {retrying.includes(notice.category) ? "Retrying…" : "Retry"}
+                  </Button>
+                ) : null}
               </article>
             ))}
           </div>
         ) : null}
-        {!loading && Object.keys(groups).length === 0 && notices.length === 0 ? (
+        {!loading && !failedRequest && Object.keys(groups).length === 0 && notices.length === 0 ? (
           <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
             <CheckCircle2 className="mx-auto size-8 text-primary" />
             <h2 className="mt-4 text-lg font-extrabold text-foreground">No verified stories yet</h2>

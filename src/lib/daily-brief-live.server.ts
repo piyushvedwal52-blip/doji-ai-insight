@@ -40,6 +40,10 @@ export type BriefCategoryResult = {
 
 const QUEUE_DELAY_MS = 1_100; // free tier ~1 req/sec
 const BACKOFF_MS = [2_000, 4_000, 8_000]; // max 3 retries
+const AI_BACKOFF_MS = [2_000, 4_000]; // summarisation retries
+const RECENT_DAYS = 2; // last 24-48 hours
+const MAX_SEARCH_RESULTS = 6;
+const MAX_ITEMS_PER_CATEGORY = 4;
 const NO_NEWS = "No verified news was found for this category at the moment.";
 const FAILED = "Could not load this category right now.";
 
@@ -65,13 +69,39 @@ function sourceName(url: string): string {
   }
 }
 
+function normalizeUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.hostname.replace(/^www\./, "")}${parsed.pathname.replace(/\/$/, "")}`;
+  } catch {
+    return url;
+  }
+}
+
+function normalizeTitle(title: string): string {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function publishedAt(result: TavilyResult | undefined, fallback: string): string {
+  if (result?.publishedDate) {
+    const parsed = new Date(result.publishedDate);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  return fallback;
+}
+
 /** One Tavily search with exponential backoff. Empty results are NOT a failure. */
 async function searchWithRetry(
   query: string,
 ): Promise<{ ok: true; results: TavilyResult[] } | { ok: false }> {
   for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt += 1) {
     try {
-      const { results } = await searchWeb(query, { websiteMode: true });
+      const { results } = await searchWeb(query, {
+        websiteMode: true,
+        topic: "news",
+        days: RECENT_DAYS,
+        maxResults: MAX_SEARCH_RESULTS,
+      });
       return { ok: true, results };
     } catch {
       const delay = BACKOFF_MS[attempt];
@@ -98,58 +128,84 @@ async function summarise(
   results: TavilyResult[],
 ): Promise<BriefItem[] | null> {
   const numbered = results
-    .slice(0, 6)
     .map((result, index) => `[${index + 1}] title: ${result.title}\nurl: ${result.url}\ncontent: ${result.content}`)
     .join("\n\n");
 
-  let text: string;
-  try {
-    const response = await generateAiText({
-      system:
-        "You summarise news strictly from the supplied search results. Never invent, guess, recall, or add any fact, story, headline, or source that is not present in the supplied results. Output valid JSON only, no markdown.",
-      prompt: `Category: ${category}
+  const system =
+    "You summarise news strictly from the supplied search results. Never invent, guess, recall, or add any fact, story, headline, or source that is not present in the supplied results. Output valid JSON only, no markdown.";
+  const prompt = `Category: ${category}
 
-From the search results below, produce up to 5 distinct news items. Use ONLY these results. Keep each summary to 2-3 sentences. Translate faithfully without adding facts.
+From the search results below, produce up to ${MAX_ITEMS_PER_CATEGORY} distinct news items. Use ONLY these results. Keep each summary to 2-3 sentences. Translate faithfully without adding facts.
 
 Return JSON: {"items":[{"headlineEnglish":"","headlineHindi":"","headlineHinglish":"","summaryEnglish":"","summaryHindi":"","summaryHinglish":"","sourceUrl":"<exact url from the result you used>"}]}
 
 Search results:
-${numbered}`,
-    });
-    text = response.text;
-  } catch {
-    return null;
-  }
+${numbered}`;
 
-  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  let parsed: { items?: AiItem[] };
-  try {
-    parsed = JSON.parse(cleaned) as { items?: AiItem[] };
-  } catch {
-    return null;
-  }
+  // Retry summarisation (2s, 4s). generateAiText itself fails over Gemini 1 -> Gemini 2 -> Groq.
+  for (let attempt = 0; attempt <= AI_BACKOFF_MS.length; attempt += 1) {
+    let text: string | null = null;
+    try {
+      text = (await generateAiText({ system, prompt })).text;
+    } catch {
+      text = null;
+    }
 
-  const allowed = new Set(results.map((result) => result.url));
+    if (text !== null) {
+      const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      try {
+        const parsed = JSON.parse(cleaned) as { items?: AiItem[] };
+        const byUrl = new Map(results.map((result) => [result.url, result]));
+        const now = new Date().toISOString();
+        const items = (parsed.items ?? [])
+          .filter(
+            (item): item is AiItem & { headlineEnglish: string; summaryEnglish: string; sourceUrl: string } =>
+              Boolean(
+                item.headlineEnglish && item.summaryEnglish && item.sourceUrl && byUrl.has(item.sourceUrl),
+              ),
+          )
+          .map((item) => ({
+            id: `${category}-${item.sourceUrl}`,
+            category,
+            headline_english: item.headlineEnglish,
+            headline_hindi: item.headlineHindi || item.headlineEnglish,
+            headline_hinglish: item.headlineHinglish || item.headlineEnglish,
+            summary_english: item.summaryEnglish,
+            summary_hindi: item.summaryHindi || item.summaryEnglish,
+            summary_hinglish: item.summaryHinglish || item.summaryEnglish,
+            source_name: sourceName(item.sourceUrl),
+            source_url: item.sourceUrl,
+            published_at: publishedAt(byUrl.get(item.sourceUrl), now),
+          }));
+        return items;
+      } catch {
+        // fall through to retry
+      }
+    }
+
+    const delay = AI_BACKOFF_MS[attempt];
+    if (delay === undefined) return null;
+    await wait(delay);
+  }
+  return null;
+}
+
+/** Raw Tavily fallback: never discard retrieved news because the AI failed. */
+function rawItems(category: BriefCategory, results: TavilyResult[]): BriefItem[] {
   const now = new Date().toISOString();
-
-  return (parsed.items ?? [])
-    .filter(
-      (item): item is AiItem & { headlineEnglish: string; summaryEnglish: string; sourceUrl: string } =>
-        Boolean(item.headlineEnglish && item.summaryEnglish && item.sourceUrl && allowed.has(item.sourceUrl)),
-    )
-    .map((item, index) => ({
-      id: `${category}-${index}-${item.sourceUrl}`,
-      category,
-      headline_english: item.headlineEnglish,
-      headline_hindi: item.headlineHindi || item.headlineEnglish,
-      headline_hinglish: item.headlineHinglish || item.headlineEnglish,
-      summary_english: item.summaryEnglish,
-      summary_hindi: item.summaryHindi || item.summaryEnglish,
-      summary_hinglish: item.summaryHinglish || item.summaryEnglish,
-      source_name: sourceName(item.sourceUrl),
-      source_url: item.sourceUrl,
-      published_at: now,
-    }));
+  return results.slice(0, MAX_ITEMS_PER_CATEGORY).map((result) => ({
+    id: `${category}-raw-${result.url}`,
+    category,
+    headline_english: result.title || sourceName(result.url),
+    headline_hindi: result.title || sourceName(result.url),
+    headline_hinglish: result.title || sourceName(result.url),
+    summary_english: result.content,
+    summary_hindi: result.content,
+    summary_hinglish: result.content,
+    source_name: sourceName(result.url),
+    source_url: result.url,
+    published_at: publishedAt(result, now),
+  }));
 }
 
 /**
@@ -159,6 +215,8 @@ ${numbered}`,
 export async function buildDailyBrief(categories: BriefCategory[]): Promise<BriefCategoryResult[]> {
   const queue = categories.filter((category) => BRIEF_CATEGORIES.includes(category));
   const output: BriefCategoryResult[] = [];
+  const seenUrls = new Set<string>();
+  const seenTitles = new Set<string>();
 
   for (let index = 0; index < queue.length; index += 1) {
     const category = queue[index] as BriefCategory;
@@ -171,18 +229,29 @@ export async function buildDailyBrief(categories: BriefCategory[]): Promise<Brie
       output.push({ category, status: "failed", message: FAILED, items: [] });
       continue;
     }
-    if (search.results.length === 0) {
+
+    // Drop stories already used by an earlier category.
+    const fresh = search.results.filter((result) => {
+      const urlKey = normalizeUrl(result.url);
+      const titleKey = normalizeTitle(result.title);
+      if (seenUrls.has(urlKey) || (titleKey && seenTitles.has(titleKey))) return false;
+      seenUrls.add(urlKey);
+      if (titleKey) seenTitles.add(titleKey);
+      return true;
+    });
+
+    if (fresh.length === 0) {
       output.push({ category, status: "empty", message: NO_NEWS, items: [] });
       continue;
     }
 
-    const items = await summarise(category, search.results);
-    if (items === null) {
-      output.push({ category, status: "failed", message: FAILED, items: [] });
-    } else if (items.length === 0) {
+    const summarised = await summarise(category, fresh);
+    const items = summarised && summarised.length > 0 ? summarised : rawItems(category, fresh);
+
+    if (items.length === 0) {
       output.push({ category, status: "empty", message: NO_NEWS, items: [] });
     } else {
-      output.push({ category, status: "ok", items });
+      output.push({ category, status: "ok", items: items.slice(0, MAX_ITEMS_PER_CATEGORY) });
     }
   }
 

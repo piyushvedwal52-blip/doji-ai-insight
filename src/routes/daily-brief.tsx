@@ -293,17 +293,43 @@ function DailyBrief() {
             </div>
           </section>
         ))}
+        {!loading && failedRequest ? (
+          <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
+            <CheckCircle2 className="mx-auto size-8 text-primary" />
+            <h2 className="mt-4 text-lg font-extrabold text-foreground">Could not load your brief right now</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">Please try again in a moment.</p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => loadAll.current()}
+              className="mt-5 h-9 rounded-full px-4 text-xs font-bold text-primary"
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
         {!loading && notices.length > 0 ? (
           <div className="grid gap-4 xl:grid-cols-2">
             {notices.map((notice) => (
               <article key={notice.category} className="rounded-lg border border-border bg-card p-5 shadow-card sm:p-6">
                 <span className="rounded-full bg-accent px-3 py-1 text-[11px] font-extrabold text-primary">{notice.category} News</span>
                 <p className="mt-4 text-sm leading-6 text-muted-foreground">{notice.message}</p>
+                {notice.status === "failed" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={retrying.includes(notice.category)}
+                    onClick={() => void retryCategories([notice.category])}
+                    className="mt-4 h-9 rounded-full px-4 text-xs font-bold text-primary"
+                  >
+                    {retrying.includes(notice.category) ? "Retrying…" : "Retry"}
+                  </Button>
+                ) : null}
               </article>
             ))}
           </div>
         ) : null}
-        {!loading && Object.keys(groups).length === 0 && notices.length === 0 ? (
+        {!loading && !failedRequest && Object.keys(groups).length === 0 && notices.length === 0 ? (
           <div className="rounded-lg border border-border bg-surface px-6 py-14 text-center">
             <CheckCircle2 className="mx-auto size-8 text-primary" />
             <h2 className="mt-4 text-lg font-extrabold text-foreground">No verified stories yet</h2>

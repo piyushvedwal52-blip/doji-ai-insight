@@ -154,9 +154,26 @@ function NewsCard({ item, language }: { item: DailyBriefItem; language: Language
   );
 }
 
+const REQUEST_TIMEOUT_MS = 240_000;
+const ALL_CATEGORIES = categories.filter((option) => option !== "All");
+
+async function requestBrief(targets: string[]): Promise<CategoryResult[]> {
+  const response = await fetch("/api/daily-brief", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ categories: targets }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error("request failed");
+  const payload = (await response.json()) as { results?: CategoryResult[] };
+  return payload.results ?? [];
+}
+
 function DailyBrief() {
   const [results, setResults] = useState<CategoryResult[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failedRequest, setFailedRequest] = useState(false);
+  const [retrying, setRetrying] = useState<string[]>([]);
   const [category, setCategory] = useState<(typeof categories)[number]>("All");
   const [language, setLanguage] = useState<Language>("English");
 
@@ -165,29 +182,45 @@ function DailyBrief() {
     if (languages.includes(saved as Language)) setLanguage(saved as Language);
   }, []);
 
+  const loadAll = useRef<() => void>(() => {});
+
   useEffect(() => {
     let active = true;
     const load = async () => {
       setLoading(true);
+      setFailedRequest(false);
       try {
-        const response = await fetch("/api/daily-brief", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ categories: categories.filter((option) => option !== "All") }),
-        });
-        const payload = (await response.json()) as { results?: CategoryResult[] };
-        if (active) setResults(payload.results ?? []);
+        const next = await requestBrief(ALL_CATEGORIES);
+        if (active) setResults(next);
       } catch {
-        if (active) setResults([]);
+        if (active) {
+          setResults([]);
+          setFailedRequest(true);
+        }
       } finally {
         if (active) setLoading(false);
       }
     };
+    loadAll.current = () => void load();
     void load();
     return () => {
       active = false;
     };
   }, []);
+
+  const retryCategories = async (targets: string[]) => {
+    setRetrying(targets);
+    try {
+      const next = await requestBrief(targets);
+      setResults((previous) =>
+        previous.map((result) => next.find((entry) => entry.category === result.category) ?? result),
+      );
+    } catch {
+      // Keep the existing failure message for those categories.
+    } finally {
+      setRetrying([]);
+    }
+  };
 
   const changeLanguage = (next: Language) => {
     setLanguage(next);

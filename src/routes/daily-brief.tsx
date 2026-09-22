@@ -199,23 +199,58 @@ function DailyBrief() {
 
   const loadAll = useRef<() => void>(() => {});
 
+  const merge = (result: CategoryResult) =>
+    setResults((previous) => {
+      const index = previous.findIndex((entry) => entry.category === result.category);
+      if (index === -1) return [...previous, result];
+      const next = [...previous];
+      next[index] = result;
+      return next;
+    });
+
   useEffect(() => {
     let active = true;
+
     const load = async () => {
       setLoading(true);
       setFailedRequest(false);
+
+      let saved: CategoryResult[] = [];
       try {
-        const next = await requestBrief(ALL_CATEGORIES);
-        if (active) setResults(next);
+        saved = await requestSaved();
       } catch {
-        if (active) {
-          setResults([]);
-          setFailedRequest(true);
-        }
-      } finally {
-        if (active) setLoading(false);
+        saved = [];
       }
+      if (!active) return;
+      setResults(saved);
+
+      // Only categories missing (or previously failed) today hit the providers.
+      const missing = ALL_CATEGORIES.filter(
+        (option) => !saved.some((entry) => entry.category === option && entry.status !== "failed"),
+      );
+
+      let succeeded = saved.length > 0;
+      for (const target of missing) {
+        if (!active) return;
+        try {
+          const result = await requestCategory(target);
+          if (!active) return;
+          succeeded = true;
+          merge(result);
+        } catch {
+          if (!active) return;
+          merge({ category: target, status: "failed", message: FAILED_MESSAGE, items: [] });
+        }
+      }
+
+      if (!active) return;
+      if (!succeeded && missing.length > 0) {
+        setResults([]);
+        setFailedRequest(true);
+      }
+      setLoading(false);
     };
+
     loadAll.current = () => void load();
     void load();
     return () => {
@@ -225,16 +260,14 @@ function DailyBrief() {
 
   const retryCategories = async (targets: string[]) => {
     setRetrying(targets);
-    try {
-      const next = await requestBrief(targets);
-      setResults((previous) =>
-        previous.map((result) => next.find((entry) => entry.category === result.category) ?? result),
-      );
-    } catch {
-      // Keep the existing failure message for those categories.
-    } finally {
-      setRetrying([]);
+    for (const target of targets) {
+      try {
+        merge(await requestCategory(target));
+      } catch {
+        // Keep the existing failure message for that category.
+      }
     }
+    setRetrying([]);
   };
 
   const changeLanguage = (next: Language) => {

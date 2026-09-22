@@ -8,6 +8,13 @@
       "when": 1789776998709,
       "tag": "0000_create_verified_daily_brief_items",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790036113455,
+      "tag": "0001_create_daily_brief_cache",
+      "breakpoints": true
     }
   ]
 }

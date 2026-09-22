@@ -14,6 +14,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      daily_brief_cache: {
+        Row: {
+          brief_date: string
+          category: string
+          created_at: string
+          id: string
+          items: Json
+          status: string
+        }
+        Insert: {
+          brief_date: string
+          category: string
+          created_at?: string
+          id?: string
+          items?: Json
+          status: string
+        }
+        Update: {
+          brief_date?: string
+          category?: string
+          created_at?: string
+          id?: string
+          items?: Json
+          status?: string
+        }
+        Relationships: []
+      }
       daily_brief_items: {
         Row: {
           category: string

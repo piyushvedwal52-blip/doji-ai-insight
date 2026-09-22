@@ -158,7 +158,7 @@ export async function searchWeb(
       headers: { "content-type": "application/json", authorization: `Bearer ${attempt.key}` },
       body: JSON.stringify({
         query,
-        search_depth: "advanced",
+        search_depth: "basic",
         max_results: options.maxResults ?? 8,
         ...(options.topic ? { topic: options.topic } : {}),
         ...(options.days !== undefined ? { days: options.days } : {}),

@@ -154,15 +154,30 @@ function NewsCard({ item, language }: { item: DailyBriefItem; language: Language
   );
 }
 
-const REQUEST_TIMEOUT_MS = 240_000;
+const REQUEST_TIMEOUT_MS = 90_000;
 const ALL_CATEGORIES = categories.filter((option) => option !== "All");
+const FAILED_MESSAGE = "Could not load this category right now.";
 
-async function requestBrief(targets: string[]): Promise<CategoryResult[]> {
+/** One category at a time — never a burst. */
+async function requestCategory(target: string): Promise<CategoryResult> {
   const response = await fetch("/api/daily-brief", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ categories: targets }),
+    body: JSON.stringify({ categories: [target] }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error("request failed");
+  const payload = (await response.json()) as { results?: CategoryResult[] };
+  const first = payload.results?.[0];
+  if (!first) throw new Error("request failed");
+  return first;
+}
+
+/** Today's saved brief from the database. No provider calls. */
+async function requestSaved(): Promise<CategoryResult[]> {
+  const response = await fetch("/api/daily-brief", {
+    method: "GET",
+    signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error("request failed");
   const payload = (await response.json()) as { results?: CategoryResult[] };

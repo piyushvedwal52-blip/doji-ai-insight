@@ -95,6 +95,153 @@ export type Database = {
         }
         Relationships: []
       }
+      ipo_sync_state: {
+        Row: {
+          id: boolean
+          last_attempt_date: string | null
+          last_error_at: string | null
+          last_success_at: string | null
+        }
+        Insert: {
+          id?: boolean
+          last_attempt_date?: string | null
+          last_error_at?: string | null
+          last_success_at?: string | null
+        }
+        Update: {
+          id?: boolean
+          last_attempt_date?: string | null
+          last_error_at?: string | null
+          last_success_at?: string | null
+        }
+        Relationships: []
+      }
+      ipos: {
+        Row: {
+          amount_raised: string | null
+          close_date: string | null
+          company_name: string
+          created_at: string
+          debt: string | null
+          deleted_at: string | null
+          description: string | null
+          exchange: string
+          exchange_info_url: string | null
+          expiry_date: string | null
+          face_value: string | null
+          financials_source: string | null
+          fresh_issue: string | null
+          id: string
+          ipo_type: string
+          issue_size: string | null
+          key_risks: Json
+          last_synced_at: string
+          listing_date: string | null
+          logo_url: string | null
+          lot_size: number | null
+          net_profit: string | null
+          offer_for_sale: string | null
+          official_url: string | null
+          open_date: string | null
+          price_band: string | null
+          profit_growth: string | null
+          prospectus_url: string | null
+          provider: string
+          provider_id: string | null
+          revenue: string | null
+          revenue_growth: string | null
+          sector: string | null
+          slug: string | null
+          status: string
+          symbol: string
+          total_shares: string | null
+          updated_at: string
+          use_of_funds: Json
+        }
+        Insert: {
+          amount_raised?: string | null
+          close_date?: string | null
+          company_name: string
+          created_at?: string
+          debt?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          exchange: string
+          exchange_info_url?: string | null
+          expiry_date?: string | null
+          face_value?: string | null
+          financials_source?: string | null
+          fresh_issue?: string | null
+          id?: string
+          ipo_type: string
+          issue_size?: string | null
+          key_risks?: Json
+          last_synced_at?: string
+          listing_date?: string | null
+          logo_url?: string | null
+          lot_size?: number | null
+          net_profit?: string | null
+          offer_for_sale?: string | null
+          official_url?: string | null
+          open_date?: string | null
+          price_band?: string | null
+          profit_growth?: string | null
+          prospectus_url?: string | null
+          provider?: string
+          provider_id?: string | null
+          revenue?: string | null
+          revenue_growth?: string | null
+          sector?: string | null
+          slug?: string | null
+          status: string
+          symbol: string
+          total_shares?: string | null
+          updated_at?: string
+          use_of_funds?: Json
+        }
+        Update: {
+          amount_raised?: string | null
+          close_date?: string | null
+          company_name?: string
+          created_at?: string
+          debt?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          exchange?: string
+          exchange_info_url?: string | null
+          expiry_date?: string | null
+          face_value?: string | null
+          financials_source?: string | null
+          fresh_issue?: string | null
+          id?: string
+          ipo_type?: string
+          issue_size?: string | null
+          key_risks?: Json
+          last_synced_at?: string
+          listing_date?: string | null
+          logo_url?: string | null
+          lot_size?: number | null
+          net_profit?: string | null
+          offer_for_sale?: string | null
+          official_url?: string | null
+          open_date?: string | null
+          price_band?: string | null
+          profit_growth?: string | null
+          prospectus_url?: string | null
+          provider?: string
+          provider_id?: string | null
+          revenue?: string | null
+          revenue_growth?: string | null
+          sector?: string | null
+          slug?: string | null
+          status?: string
+          symbol?: string
+          total_shares?: string | null
+          updated_at?: string
+          use_of_funds?: Json
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

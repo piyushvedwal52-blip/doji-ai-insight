@@ -16,6 +16,7 @@ import { Route as DeepResearchRouteImport } from './routes/deep-research'
 import { Route as MarketIntelligenceRouteImport } from './routes/market-intelligence'
 import { Route as ApiDailyBriefRouteImport } from './routes/api/daily-brief'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as IpoIdRouteImport } from './routes/ipo.$id'
 import { Route as ApiPublicIpoSyncRouteImport } from './routes/api/public/ipo-sync'
 
 const IndexRoute = IndexRouteImport.update({
@@ -53,6 +54,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IpoIdRoute = IpoIdRouteImport.update({
+  id: '/ipo/$id',
+  path: '/ipo/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicIpoSyncRoute = ApiPublicIpoSyncRouteImport.update({
   id: '/api/public/ipo-sync',
   path: '/api/public/ipo-sync',
@@ -67,6 +73,7 @@ export interface FileRoutesByFullPath {
   '/market-intelligence': typeof MarketIntelligenceRoute
   '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
+  '/ipo/$id': typeof IpoIdRoute
   '/api/public/ipo-sync': typeof ApiPublicIpoSyncRoute
 }
 export interface FileRoutesByTo {
@@ -77,6 +84,7 @@ export interface FileRoutesByTo {
   '/market-intelligence': typeof MarketIntelligenceRoute
   '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
+  '/ipo/$id': typeof IpoIdRoute
   '/api/public/ipo-sync': typeof ApiPublicIpoSyncRoute
 }
 export interface FileRoutesById {
@@ -88,6 +96,7 @@ export interface FileRoutesById {
   '/market-intelligence': typeof MarketIntelligenceRoute
   '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
+  '/ipo/$id': typeof IpoIdRoute
   '/api/public/ipo-sync': typeof ApiPublicIpoSyncRoute
 }
 export interface FileRouteTypes {
@@ -100,6 +109,7 @@ export interface FileRouteTypes {
     | '/market-intelligence'
     | '/api/daily-brief'
     | '/api/health'
+    | '/ipo/$id'
     | '/api/public/ipo-sync'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -110,6 +120,7 @@ export interface FileRouteTypes {
     | '/market-intelligence'
     | '/api/daily-brief'
     | '/api/health'
+    | '/ipo/$id'
     | '/api/public/ipo-sync'
   id:
     | '__root__'
@@ -120,6 +131,7 @@ export interface FileRouteTypes {
     | '/market-intelligence'
     | '/api/daily-brief'
     | '/api/health'
+    | '/ipo/$id'
     | '/api/public/ipo-sync'
   fileRoutesById: FileRoutesById
 }
@@ -131,6 +143,7 @@ export interface RootRouteChildren {
   MarketIntelligenceRoute: typeof MarketIntelligenceRoute
   ApiDailyBriefRoute: typeof ApiDailyBriefRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  IpoIdRoute: typeof IpoIdRoute
   ApiPublicIpoSyncRoute: typeof ApiPublicIpoSyncRoute
 }
 
@@ -185,6 +198,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ipo/$id': {
+      id: '/ipo/$id'
+      path: '/ipo/$id'
+      fullPath: '/ipo/$id'
+      preLoaderRoute: typeof IpoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ipo-sync': {
       id: '/api/public/ipo-sync'
       path: '/api/public/ipo-sync'
@@ -203,6 +223,7 @@ const rootRouteChildren: RootRouteChildren = {
   MarketIntelligenceRoute: MarketIntelligenceRoute,
   ApiDailyBriefRoute: ApiDailyBriefRoute,
   ApiHealthRoute: ApiHealthRoute,
+  IpoIdRoute: IpoIdRoute,
   ApiPublicIpoSyncRoute: ApiPublicIpoSyncRoute,
 }
 export const routeTree = rootRouteImport

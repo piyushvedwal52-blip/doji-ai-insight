@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowUpRight, EllipsisVertical, Info, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { Field, formatDate, IpoLogo, type IpoRecord, Pill, SkeletonBlock } from "@/components/ipo-ui";
+import { Field, formatDate, plainText, IpoLogo, type IpoRecord, Pill, SkeletonBlock } from "@/components/ipo-ui";
 import { deleteIpo, listIpos } from "@/lib/ipo.functions";
 import { cn } from "@/lib/utils";
 
@@ -155,9 +155,9 @@ function IpoCard({ ipo, onDelete }: { ipo: IpoRecord; onDelete: () => void }) {
         </div>
       </div>
 
-      {ipo.description && <p className="mt-3 line-clamp-3 text-sm leading-5 text-muted-foreground">{ipo.description}</p>}
+      {plainText(ipo.description) && <p className="mt-3 line-clamp-3 text-sm leading-5 text-muted-foreground">{plainText(ipo.description)}</p>}
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
         <Field label="Opens" value={formatDate(ipo.open_date)} />
         <Field label="Closes" value={formatDate(ipo.close_date)} />
         <Field label="Listing" value={formatDate(ipo.listing_date)} />

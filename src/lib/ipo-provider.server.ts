@@ -155,7 +155,7 @@ function normalize(raw: Record<string, unknown>): NormalizedIpo | null {
     ipoType: type,
     status: status(openDate, closeDate, text(raw["status"])),
     sector: text(raw["sector"]) ?? text(raw["industry"]),
-    description: text(raw["about"]),
+    description: text((text(raw["about"]) ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ")),
     logoUrl: text(raw["logo"]),
     openDate,
     closeDate,

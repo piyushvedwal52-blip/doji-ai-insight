@@ -34,6 +34,13 @@ export type IpoRecord = {
   exchange_info_url: string | null;
 };
 
+/** Provider descriptions sometimes contain HTML markup; show plain text only. */
+export function plainText(value: string | null) {
+  if (!value) return null;
+  const cleaned = value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  return cleaned || null;
+}
+
 export function formatDate(value: string | null) {
   if (!value) return null;
   return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-IN", {

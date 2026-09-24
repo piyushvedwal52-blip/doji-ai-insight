@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { Field, formatDate, IpoLogo, type IpoRecord, Pill, SkeletonBlock } from "@/components/ipo-ui";
+import { Field, formatDate, plainText, IpoLogo, type IpoRecord, Pill, SkeletonBlock } from "@/components/ipo-ui";
 import { getIpo } from "@/lib/ipo.functions";
 
 export const Route = createFileRoute("/ipo/$id")({
@@ -99,7 +99,7 @@ function IpoDetails() {
             </div>
           </div>
         </div>
-        {ipo.description && <p className="mt-4 text-sm leading-6 text-muted-foreground">{ipo.description}</p>}
+        {plainText(ipo.description) && <p className="mt-4 text-sm leading-6 text-muted-foreground">{plainText(ipo.description)}</p>}
       </Section>
 
       <Section title="IPO Details">

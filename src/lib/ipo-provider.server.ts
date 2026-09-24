@@ -15,8 +15,10 @@ export const IPO_PROVIDER_KEY_NAME = "IPOALERTS_API_KEY";
 const BASE_URL = "https://api.ipoalerts.in";
 const REQUEST_TIMEOUT_MS = 20_000;
 const BACKOFF_MS = [2_000, 4_000, 8_000]; // same pattern as the Daily Brief
-const QUEUE_DELAY_MS = 1_100; // one request at a time, never a burst
-const PAGE_LIMIT = 50; // provider caps this per plan; pagination handles the rest
+// Free plan: 6 requests/minute and 1 IPO per page, so requests are spaced out.
+const QUEUE_DELAY_MS = 10_500; // one request at a time, never a burst
+const RATE_LIMIT_WAIT_MS = 61_000;
+const PAGE_LIMIT = 1; // provider caps this per plan; pagination handles the rest
 const MAX_PAGES_PER_STATUS = 20;
 
 /** Statuses worth fetching: current, upcoming and recently closed only. */
@@ -153,7 +155,7 @@ function normalize(raw: Record<string, unknown>): NormalizedIpo | null {
     ipoType: type,
     status: status(openDate, closeDate, text(raw["status"])),
     sector: text(raw["sector"]) ?? text(raw["industry"]),
-    description: text(raw["about"]),
+    description: text((text(raw["about"]) ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ")),
     logoUrl: text(raw["logo"]),
     openDate,
     closeDate,
@@ -181,7 +183,7 @@ function normalize(raw: Record<string, unknown>): NormalizedIpo | null {
   };
 }
 
-type Page = { ipos: Record<string, unknown>[]; totalPages: number };
+type Page = { ipos: Record<string, unknown>[]; totalPages: number; unsupported?: boolean };
 
 /** One request, with limited retries and exponential backoff. */
 async function requestPage(key: string, statusParam: string, page: number): Promise<Page> {
@@ -194,7 +196,19 @@ async function requestPage(key: string, statusParam: string, page: number): Prom
         headers: { "x-api-key": key, accept: "application/json" },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
+      if (response.status === 400) {
+        // Status not available on the current plan: skip it, not a failure.
+        const body = (await response.json().catch(() => ({}))) as { detail?: string };
+        if (/not supported/i.test(body.detail ?? "")) return { ipos: [], totalPages: 0, unsupported: true };
+      }
       if (!response.ok) {
+        if (response.status === 429) {
+          console.error(`[ipo-provider] ${statusParam} page ${page} rate limited, waiting`);
+          if (attempt < BACKOFF_MS.length) {
+            await wait(RATE_LIMIT_WAIT_MS);
+            continue;
+          }
+        }
         retryable = response.status === 429 || response.status === 408 || response.status >= 500;
         throw new Error(`status ${response.status}`);
       }
@@ -236,6 +250,7 @@ export async function fetchActiveIpos(): Promise<NormalizedIpo[]> {
       first = false;
 
       const result = await requestPage(key, statusParam, page);
+      if (result.unsupported) break;
       totalPages = result.totalPages;
       for (const raw of result.ipos) {
         const normalized = normalize(raw);

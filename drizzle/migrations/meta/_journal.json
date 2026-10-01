@@ -22,6 +22,13 @@
       "when": 1790123260507,
       "tag": "0002_create_ipos",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1790814635927,
+      "tag": "0003_create_research_sessions",
+      "breakpoints": true
     }
   ]
 }

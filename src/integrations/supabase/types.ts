@@ -242,6 +242,60 @@ export type Database = {
         }
         Relationships: []
       }
+      research_rate_limits: {
+        Row: {
+          count: number
+          owner_key: string
+          window_start: string
+        }
+        Insert: {
+          count?: number
+          owner_key: string
+          window_start: string
+        }
+        Update: {
+          count?: number
+          owner_key?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
+      research_sessions: {
+        Row: {
+          created_at: string
+          id: string
+          key_findings: Json
+          messages: Json
+          owner_key: string
+          pinned: boolean
+          sources_used: Json
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          key_findings?: Json
+          messages?: Json
+          owner_key: string
+          pinned?: boolean
+          sources_used?: Json
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          key_findings?: Json
+          messages?: Json
+          owner_key?: string
+          pinned?: boolean
+          sources_used?: Json
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

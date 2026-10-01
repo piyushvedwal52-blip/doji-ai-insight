@@ -1,0 +1,160 @@
+// Deep Research Phase 1: classify the question, fetch only the relevant
+// internal sources, then produce a structured answer. No web calls.
+
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { listIpos } from "./ipo-store.server";
+import { generateAiText } from "./provider-router.server";
+import {
+  recentFindings,
+  type ResearchMessage,
+  type ResearchResult,
+  type ResearchSource,
+} from "./research-store.server";
+
+const SOURCES: ResearchSource[] = ["daily_brief", "ipo", "brain", "past_research"];
+
+function parseJson<T>(text: string): T | null {
+  const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    try {
+      return JSON.parse(match[0]) as T;
+    } catch {
+      return null;
+    }
+  }
+}
+
+/** One small call: latest question + one-line source descriptions only. */
+export async function classifySources(question: string): Promise<ResearchSource[]> {
+  try {
+    const { text } = await generateAiText({
+      jsonMode: true,
+      system:
+        "You route questions to internal data sources. Reply with JSON only: {\"sources\":[...]}. Use any subset of the source names, or an empty list.",
+      prompt: [
+        "Sources:",
+        "- daily_brief: recent verified news by category (global, India, AI, tech, startups, business, policy, economy)",
+        "- ipo: Indian Mainboard/SME IPOs with dates, price band, issue size, financials",
+        "- brain: the user's saved long-term notes",
+        "- past_research: the user's earlier research titles and findings",
+        "",
+        `Question: ${question.slice(0, 600)}`,
+      ].join("\n"),
+    });
+    const parsed = parseJson<{ sources?: unknown }>(text);
+    const list = Array.isArray(parsed?.sources) ? parsed.sources : [];
+    return SOURCES.filter((source) => list.includes(source));
+  } catch {
+    return [];
+  }
+}
+
+async function dailyBriefContext(): Promise<string> {
+  const since = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const { data } = await supabaseAdmin
+    .from("daily_brief_cache")
+    .select("brief_date, category, items")
+    .gte("brief_date", since)
+    .order("brief_date", { ascending: false });
+  const lines: string[] = [];
+  for (const row of data ?? []) {
+    for (const item of (row.items as { headlineEnglish?: string; summaryEnglish?: string; sourceName?: string }[]) ?? []) {
+      if (lines.length >= 20) break;
+      lines.push(`- [${row.category}, ${row.brief_date}] ${item.headlineEnglish ?? ""} — ${item.summaryEnglish ?? ""} (${item.sourceName ?? "source"})`);
+    }
+  }
+  return lines.join("\n");
+}
+
+async function ipoContext(): Promise<string> {
+  const ipos = await listIpos();
+  return ipos
+    .slice(0, 20)
+    .map(
+      (ipo) =>
+        `- ${ipo.company_name} (${ipo.ipo_type}, ${ipo.exchange}, ${ipo.status}) sector: ${ipo.sector ?? "n/a"}; opens ${ipo.open_date ?? "n/a"}, closes ${ipo.close_date ?? "n/a"}, listing ${ipo.listing_date ?? "n/a"}; price ${ipo.price_band ?? "n/a"}; size ${ipo.issue_size ?? "n/a"}; revenue ${ipo.revenue ?? "n/a"}; net profit ${ipo.net_profit ?? "n/a"}`,
+    )
+    .join("\n");
+}
+
+async function pastResearchContext(owner: string, excludeId?: string): Promise<string> {
+  const rows = await recentFindings(owner, excludeId);
+  return rows.map((row) => `- ${row.title}: ${row.key_findings.join(" | ")}`).join("\n");
+}
+
+/** Brain has no storage yet — skip silently. */
+async function brainContext(): Promise<string> {
+  return "";
+}
+
+export async function runResearchEngine(input: {
+  owner: string;
+  sessionId?: string;
+  question: string;
+  history: ResearchMessage[];
+}): Promise<{ result: ResearchResult; sources: ResearchSource[]; title: string }> {
+  const picked = await classifySources(input.question);
+
+  const blocks: string[] = [];
+  const used: ResearchSource[] = [];
+  for (const source of picked) {
+    let text = "";
+    try {
+      if (source === "daily_brief") text = await dailyBriefContext();
+      if (source === "ipo") text = await ipoContext();
+      if (source === "past_research") text = await pastResearchContext(input.owner, input.sessionId);
+      if (source === "brain") text = await brainContext();
+    } catch {
+      text = "";
+    }
+    if (text) {
+      blocks.push(`### ${source}\n${text}`);
+      used.push(source);
+    }
+  }
+
+  const history = input.history
+    .slice(-6)
+    .map((message) =>
+      message.role === "user"
+        ? `User: ${message.content}`
+        : `Assistant overview: ${message.result?.overview ?? message.content}`,
+    )
+    .join("\n")
+    .slice(0, 4000);
+
+  const { text } = await generateAiText({
+    jsonMode: true,
+    system: [
+      "You are DOJI Deep Research, an analyst. Answer using the DOJI internal data provided first.",
+      "Never invent specific news, numbers, dates or IPO facts that are not in the data.",
+      "When a statement is general background knowledge and not from DOJI data, prefix it with \"(General knowledge)\".",
+      "Reply with JSON only, no markdown:",
+      '{"title":"short 3-7 word title","overview":"3-4 sentence summary","key_findings":["4-6 concise findings"],"analysis":[{"topic":"sub-topic name","summary":"2-3 sentences","detail":"one fuller paragraph"}]}',
+      "Give 4-6 analysis sub-topics fitted to the question (e.g. Market Overview, Major Players, Opportunities, Risks & Challenges, Future Outlook).",
+    ].join("\n"),
+    prompt: [
+      history ? `Earlier conversation:\n${history}\n` : "",
+      blocks.length ? `DOJI internal data:\n${blocks.join("\n\n")}\n` : "No DOJI internal data matched this question.\n",
+      `Question: ${input.question}`,
+    ].join("\n"),
+  });
+
+  const parsed = parseJson<Partial<ResearchResult> & { title?: string }>(text);
+  if (!parsed || typeof parsed.overview !== "string") throw new Error("Research could not be generated.");
+
+  const result: ResearchResult = {
+    overview: parsed.overview,
+    key_findings: (Array.isArray(parsed.key_findings) ? parsed.key_findings : []).filter((f): f is string => typeof f === "string").slice(0, 8),
+    analysis: (Array.isArray(parsed.analysis) ? parsed.analysis : [])
+      .filter((a) => a && typeof a.topic === "string")
+      .slice(0, 8)
+      .map((a) => ({ topic: a.topic, summary: String(a.summary ?? ""), detail: String(a.detail ?? "") })),
+  };
+  const title = (typeof parsed.title === "string" && parsed.title.trim()) || input.question.slice(0, 60);
+  return { result, sources: used, title };
+}

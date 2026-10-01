@@ -1,0 +1,147 @@
+// Server-only persistence for Deep Research sessions. Every query is scoped
+// to the caller's owner key.
+
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+
+export type ResearchSource = "daily_brief" | "ipo" | "brain" | "past_research";
+
+export type ResearchResult = {
+  overview: string;
+  key_findings: string[];
+  analysis: { topic: string; summary: string; detail: string }[];
+};
+
+export type ResearchMessage = {
+  role: "user" | "assistant";
+  content: string;
+  timestamp: string;
+  sources_used: ResearchSource[];
+  result?: ResearchResult;
+};
+
+export type ResearchSession = {
+  id: string;
+  title: string;
+  pinned: boolean;
+  messages: ResearchMessage[];
+  key_findings: string[];
+  sources_used: ResearchSource[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type ResearchSummary = Pick<ResearchSession, "id" | "title" | "pinned" | "created_at" | "updated_at">;
+
+function toSession(row: Record<string, unknown>): ResearchSession {
+  return {
+    id: row.id as string,
+    title: row.title as string,
+    pinned: Boolean(row.pinned),
+    messages: (row.messages as ResearchMessage[]) ?? [],
+    key_findings: (row.key_findings as string[]) ?? [],
+    sources_used: (row.sources_used as ResearchSource[]) ?? [],
+    created_at: row.created_at as string,
+    updated_at: row.updated_at as string,
+  };
+}
+
+export async function listSessions(owner: string): Promise<ResearchSummary[]> {
+  const { data, error } = await supabaseAdmin
+    .from("research_sessions")
+    .select("id, title, pinned, created_at, updated_at")
+    .eq("owner_key", owner)
+    .order("updated_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error("Could not load research history.");
+  return data ?? [];
+}
+
+export async function getSession(owner: string, id: string): Promise<ResearchSession | null> {
+  const { data } = await supabaseAdmin
+    .from("research_sessions")
+    .select("*")
+    .eq("owner_key", owner)
+    .eq("id", id)
+    .maybeSingle();
+  return data ? toSession(data as Record<string, unknown>) : null;
+}
+
+export async function recentFindings(owner: string, excludeId?: string) {
+  let query = supabaseAdmin
+    .from("research_sessions")
+    .select("id, title, key_findings")
+    .eq("owner_key", owner)
+    .order("updated_at", { ascending: false })
+    .limit(6);
+  if (excludeId) query = query.neq("id", excludeId);
+  const { data } = await query;
+  return (data ?? []).slice(0, 5).map((row) => ({
+    title: row.title,
+    key_findings: ((row.key_findings as string[]) ?? []).slice(0, 5),
+  }));
+}
+
+export async function saveSession(
+  owner: string,
+  session: { id?: string; title: string; messages: ResearchMessage[]; key_findings: string[]; sources_used: ResearchSource[] },
+): Promise<ResearchSession> {
+  const payload = {
+    owner_key: owner,
+    title: session.title,
+    messages: session.messages as unknown as never,
+    key_findings: session.key_findings as unknown as never,
+    sources_used: session.sources_used as unknown as never,
+    updated_at: new Date().toISOString(),
+  };
+  const query = session.id
+    ? supabaseAdmin.from("research_sessions").update(payload).eq("id", session.id).eq("owner_key", owner)
+    : supabaseAdmin.from("research_sessions").insert(payload);
+  const { data, error } = await query.select("*").single();
+  if (error || !data) throw new Error("Could not save research.");
+  return toSession(data as Record<string, unknown>);
+}
+
+export async function renameSession(owner: string, id: string, title: string) {
+  const { error } = await supabaseAdmin
+    .from("research_sessions")
+    .update({ title })
+    .eq("id", id)
+    .eq("owner_key", owner);
+  return !error;
+}
+
+export async function setPinned(owner: string, id: string, pinned: boolean) {
+  const { error } = await supabaseAdmin
+    .from("research_sessions")
+    .update({ pinned })
+    .eq("id", id)
+    .eq("owner_key", owner);
+  return !error;
+}
+
+export async function deleteSession(owner: string, id: string) {
+  const { error } = await supabaseAdmin.from("research_sessions").delete().eq("id", id).eq("owner_key", owner);
+  return !error;
+}
+
+// ------------------------------------------------------------- rate limit
+
+const WINDOW_MS = 60 * 60 * 1000;
+const MAX_PER_WINDOW = 20;
+
+/** Fixed hourly window per visitor. Returns false when the limit is reached. */
+export async function consumeRateLimit(owner: string): Promise<boolean> {
+  const windowStart = new Date(Math.floor(Date.now() / WINDOW_MS) * WINDOW_MS).toISOString();
+  const { data } = await supabaseAdmin
+    .from("research_rate_limits")
+    .select("count")
+    .eq("owner_key", owner)
+    .eq("window_start", windowStart)
+    .maybeSingle();
+  const count = data?.count ?? 0;
+  if (count >= MAX_PER_WINDOW) return false;
+  await supabaseAdmin
+    .from("research_rate_limits")
+    .upsert({ owner_key: owner, window_start: windowStart, count: count + 1 }, { onConflict: "owner_key,window_start" });
+  return true;
+}

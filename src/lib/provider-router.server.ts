@@ -70,6 +70,8 @@ async function runChain<T>(
 export type AiTextRequest = {
   prompt: string;
   system?: string;
+  /** Ask the provider for a JSON-only response. */
+  jsonMode?: boolean;
 };
 
 /** Gemini key 1 -> Gemini key 2 -> Groq (fallback only). Returns text only. */
@@ -95,6 +97,9 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
             ...(request.system
               ? { systemInstruction: { parts: [{ text: request.system }] } }
               : {}),
+            ...(request.jsonMode
+              ? { generationConfig: { responseMimeType: "application/json" } }
+              : {}),
           }),
         },
       );
@@ -119,6 +124,7 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
           ...(request.system ? [{ role: "system", content: request.system }] : []),
           { role: "user", content: request.prompt },
         ],
+        ...(request.jsonMode ? { response_format: { type: "json_object" } } : {}),
       }),
     });
     if (!response.ok) return { ok: false, status: response.status };

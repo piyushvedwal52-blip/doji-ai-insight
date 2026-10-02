@@ -29,6 +29,13 @@
       "when": 1790814635927,
       "tag": "0003_create_research_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790903353970,
+      "tag": "0004_create_brain_notes",
+      "breakpoints": true
     }
   ]
 }

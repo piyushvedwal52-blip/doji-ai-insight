@@ -93,7 +93,7 @@ async function brainContext(): Promise<string> {
 
 export async function runResearchEngine(input: {
   owner: string;
-  sessionId?: string;
+  sessionId?: string | undefined;
   question: string;
   history: ResearchMessage[];
 }): Promise<{ result: ResearchResult; sources: ResearchSource[]; title: string }> {

@@ -173,7 +173,7 @@ export function HistoryPanel({
   onTogglePin,
 }: {
   sessions: ResearchSummary[] | null;
-  activeId?: string;
+  activeId?: string | undefined;
   onOpen: (id: string) => void;
   onDelete: (session: ResearchSummary) => void;
   onTogglePin: (session: ResearchSummary) => void;

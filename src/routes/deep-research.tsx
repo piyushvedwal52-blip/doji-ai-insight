@@ -1,12 +1,15 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, History, Info, MessageSquarePlus, Pencil, Pin, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, Globe, History, Info, MessageSquarePlus, Pencil, Pin, Plus, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import {
   ConfirmDialog,
   EmptyState,
+  FailoverPanel,
+  SaveToBrainDialog,
+  type ResearchFailover,
   HistoryPanel,
   ResearchInput,
   ResearchSkeleton,
@@ -21,6 +24,7 @@ import {
   pinResearch,
   renameResearch,
   runResearch,
+  saveToBrain,
 } from "@/lib/research.functions";
 import { cn } from "@/lib/utils";
 
@@ -71,6 +75,13 @@ function DeepResearch() {
   const [pendingDelete, setPendingDelete] = useState<ResearchSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [websiteMode, setWebsiteMode] = useState(false);
+  const [showModes, setShowModes] = useState(false);
+  const [failover, setFailover] = useState<ResearchFailover | null>(null);
+  const [brainOpen, setBrainOpen] = useState(false);
+  const [brainBusy, setBrainBusy] = useState(false);
+  const [brainSaved, setBrainSaved] = useState(false);
+  const saveBrain = useServerFn(saveToBrain);
   const historyRef = useRef<HTMLDivElement>(null);
 
   const refreshList = useCallback(async () => {
@@ -87,6 +98,7 @@ function DeepResearch() {
     if (!owner) return;
     setError(null);
     setFollowUp(false);
+    setBrainSaved(false);
     if (!sessionId) {
       setSession(null);
       return;
@@ -115,7 +127,8 @@ function DeepResearch() {
     setBusy(true);
     setError(null);
     try {
-      const result = await run({ data: { owner, id: session?.id, question: question.trim() } });
+      const result = await run({ data: { owner, id: session?.id, question: question.trim(), websiteMode } });
+      setFailover(websiteMode && result.failover ? (result.failover as ResearchFailover) : null);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -163,6 +176,21 @@ function DeepResearch() {
     }
   }
 
+  async function confirmBrain(note: string) {
+    if (!owner || !session) return;
+    setBrainBusy(true);
+    try {
+      const r = await saveBrain({ data: { owner, id: session.id, ...(note ? { note } : {}) } });
+      if (r.ok) setBrainSaved(true);
+      else setError("Could not save to Brain. Please try again.");
+    } catch {
+      setError("Could not save to Brain. Please try again.");
+    } finally {
+      setBrainBusy(false);
+      setBrainOpen(false);
+    }
+  }
+
   function showHistory() {
     if (window.matchMedia("(min-width: 1024px)").matches) {
       historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -193,7 +221,11 @@ function DeepResearch() {
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">Research, analyze and understand information deeply.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" aria-pressed={websiteMode} onClick={() => setWebsiteMode((v) => !v)} className={cn("inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-sm font-bold", websiteMode ? "border-primary bg-accent text-primary" : "border-border bg-background text-muted-foreground")}>
+            <Globe className="size-4" /> Website Mode: {websiteMode ? "ON" : "OFF"}
+          </button>
+          <button type="button" aria-label="About Website Mode" onClick={() => setShowModes((v) => !v)} className="rounded-full border border-border p-2.5 text-primary hover:bg-accent"><Info className="size-4" /></button>
           <button type="button" onClick={() => openSession()} className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground">
             <Plus className="size-4" /> New Research
           </button>
@@ -202,6 +234,19 @@ function DeepResearch() {
           </button>
         </div>
       </header>
+
+      {showModes && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-border bg-background p-4 shadow-card">
+            <p className="text-sm font-extrabold text-foreground">Website Mode OFF (Internal DOJI Data Only)</p>
+            <p className="mt-1 text-sm text-muted-foreground">Uses internal DOJI data (Brain, Daily Brief, Market Intelligence). No external web search. No Tavily API.</p>
+          </div>
+          <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <p className="text-sm font-extrabold text-foreground">Website Mode ON (Web Research Enabled)</p>
+            <p className="mt-1 text-sm text-muted-foreground">Uses Tavily API for web search. Searches external web information + internal DOJI data.</p>
+          </div>
+        </div>
+      )}
 
       <div className="mt-7 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(260px,1fr)]">
         <div className="min-w-0 space-y-5">
@@ -257,9 +302,23 @@ function DeepResearch() {
               placeholder="Ask a follow-up question..."
             />
           )}
+
+          {session && assistantTurns.length > 0 && !busy && (
+            <button type="button" disabled={brainSaved} onClick={() => setBrainOpen(true)} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-primary bg-accent px-4 py-3 text-sm font-bold text-primary disabled:opacity-70">
+              <Plus className="size-4" /> {brainSaved ? "Saved to Brain" : "Save Important Finding to Brain"}
+            </button>
+          )}
         </div>
 
-        <aside ref={historyRef} className="hidden lg:block">{history}</aside>
+        <aside ref={historyRef} className="space-y-4">
+          <div className="hidden lg:block">{history}</div>
+          {failover && (
+            <>
+              <FailoverPanel title="Tavily Failover" steps={failover.tavily} />
+              <FailoverPanel title="AI Failover" steps={failover.ai} />
+            </>
+          )}
+        </aside>
       </div>
 
       {historyOpen && (
@@ -275,6 +334,7 @@ function DeepResearch() {
         </div>
       )}
 
+      {brainOpen && <SaveToBrainDialog busy={brainBusy} onCancel={() => setBrainOpen(false)} onSave={confirmBrain} />}
       {pendingDelete && <ConfirmDialog busy={deleting} onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />}
     </div>
   );

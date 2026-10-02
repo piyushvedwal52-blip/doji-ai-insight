@@ -204,7 +204,7 @@ function DeepResearch() {
       </header>
 
       <div className="mt-7 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(260px,1fr)]">
-        <main className="min-w-0 space-y-5">
+        <div className="min-w-0 space-y-5">
           {error && (
             <p className="flex items-center gap-2 rounded-md border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
               <Info className="size-4 shrink-0 text-primary" /> {error}
@@ -257,7 +257,7 @@ function DeepResearch() {
               placeholder="Ask a follow-up question..."
             />
           )}
-        </main>
+        </div>
 
         <aside ref={historyRef} className="hidden lg:block">{history}</aside>
       </div>

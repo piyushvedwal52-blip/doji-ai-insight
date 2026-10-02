@@ -34,14 +34,14 @@ export type ResearchSummary = Pick<ResearchSession, "id" | "title" | "pinned" | 
 
 function toSession(row: Record<string, unknown>): ResearchSession {
   return {
-    id: row.id as string,
-    title: row.title as string,
-    pinned: Boolean(row.pinned),
-    messages: (row.messages as ResearchMessage[]) ?? [],
-    key_findings: (row.key_findings as string[]) ?? [],
-    sources_used: (row.sources_used as ResearchSource[]) ?? [],
-    created_at: row.created_at as string,
-    updated_at: row.updated_at as string,
+    id: row["id"] as string,
+    title: row["title"] as string,
+    pinned: Boolean(row["pinned"]),
+    messages: (row["messages"] as ResearchMessage[]) ?? [],
+    key_findings: (row["key_findings"] as string[]) ?? [],
+    sources_used: (row["sources_used"] as ResearchSource[]) ?? [],
+    created_at: row["created_at"] as string,
+    updated_at: row["updated_at"] as string,
   };
 }
 
@@ -83,7 +83,7 @@ export async function recentFindings(owner: string, excludeId?: string) {
 
 export async function saveSession(
   owner: string,
-  session: { id?: string; title: string; messages: ResearchMessage[]; key_findings: string[]; sources_used: ResearchSource[] },
+  session: { id?: string | undefined; title: string; messages: ResearchMessage[]; key_findings: string[]; sources_used: ResearchSource[] },
 ): Promise<ResearchSession> {
   const payload = {
     owner_key: owner,

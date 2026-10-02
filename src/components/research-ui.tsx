@@ -15,7 +15,69 @@ export type ResearchMessage = {
   timestamp: string;
   sources_used: string[];
   result?: ResearchResult;
+  website_mode?: boolean;
+  web_sources?: { title: string; url: string; domain: string }[];
 };
+
+export type FailoverStep = { label: string; status: "Success" | "Failed" };
+export type ResearchFailover = { tavily: FailoverStep[]; ai: FailoverStep[] };
+
+export function FailoverPanel({ title, steps }: { title: string; steps: FailoverStep[] }) {
+  const allFailed = steps.length > 0 && steps.every((s) => s.status === "Failed");
+  return (
+    <details className="rounded-lg border border-border bg-background p-4 shadow-card">
+      <summary className="cursor-pointer text-sm font-extrabold text-foreground">Behind the scenes: {title}</summary>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+        {steps.length === 0 && <span className="text-muted-foreground">Not used for this research.</span>}
+        {steps.map((step, i) => (
+          <span key={i} className="inline-flex items-center gap-1.5">
+            {i > 0 && <ArrowRight className="size-3 text-muted-foreground" />}
+            <span className="font-bold text-foreground">{step.label}</span>
+            <span className={cn("rounded-full border px-2 py-0.5 font-bold", step.status === "Success" ? "border-primary bg-accent text-primary" : "border-border bg-surface text-muted-foreground")}>{step.status}</span>
+          </span>
+        ))}
+        {allFailed && <span className="w-full font-bold text-muted-foreground">Both failed</span>}
+      </div>
+    </details>
+  );
+}
+
+export function SourcesCard({ sources }: { sources: { title: string; url: string; domain: string }[] }) {
+  return (
+    <section className="rounded-lg border border-border bg-background p-5 shadow-card">
+      <h3 className="font-display text-lg font-extrabold text-foreground">Sources</h3>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {sources.map((s) => (
+          <div key={s.url} className="flex gap-3 rounded-md border border-border bg-surface p-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-extrabold uppercase text-primary-foreground">{s.domain.charAt(0)}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-bold text-primary">{s.domain}</p>
+              <p className="line-clamp-2 text-sm font-semibold text-foreground">{s.title}</p>
+              <a href={s.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-bold text-primary hover:underline">Open ↗</a>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function SaveToBrainDialog({ busy, onCancel, onSave }: { busy: boolean; onCancel: () => void; onSave: (note: string) => void }) {
+  const [note, setNote] = useState("");
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-lg border border-border bg-background p-6 shadow-card">
+        <h2 className="text-lg font-extrabold text-foreground">Save to Brain</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Save important findings to your long-term memory.</p>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Adds a note (optional)..." className="mt-4 h-24 w-full rounded-md border border-border bg-surface p-3 text-sm text-foreground outline-none placeholder:text-muted-foreground" />
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" disabled={busy} onClick={onCancel} className="rounded-md border border-border px-4 py-2 text-sm font-bold text-foreground hover:bg-accent">Cancel</button>
+          <button type="button" disabled={busy} onClick={() => onSave(note.trim())} className="rounded-md bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-60">{busy ? "Saving…" : "Save"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export type ResearchSession = {
   id: string;
@@ -145,6 +207,8 @@ export function ResultView({ message }: { message: ResearchMessage }) {
           </div>
         </section>
       )}
+
+      {message.website_mode && (message.web_sources?.length ?? 0) > 0 && <SourcesCard sources={message.web_sources!} />}
     </div>
   );
 }

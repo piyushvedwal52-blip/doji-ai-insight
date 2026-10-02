@@ -25,11 +25,11 @@ export const getResearch = createServerFn({ method: "POST" })
 
 export const runResearch = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
-    z.object({ owner, id: id.optional(), question: z.string().trim().min(2).max(2000) }).parse(d),
+    z.object({ owner, id: id.optional(), question: z.string().trim().min(2).max(2000), websiteMode: z.boolean().default(false) }).parse(d),
   )
   .handler(async ({ data }) => {
     const store = await import("./research-store.server");
-    const { runResearchEngine } = await import("./research-engine.server");
+    const { runResearchEngine, WebSearchFailedError } = await import("./research-engine.server");
 
     if (!(await store.consumeRateLimit(data.owner))) {
       return { ok: false as const, error: "You've reached the hourly research limit. Please try again later." };
@@ -39,7 +39,8 @@ export const runResearch = createServerFn({ method: "POST" })
 
     try {
       const history = existing?.messages ?? [];
-      const { result, sources, title } = await runResearchEngine({
+      const { result, sources, title, webSources, failover } = await runResearchEngine({
+        websiteMode: data.websiteMode,
         owner: data.owner,
         sessionId: existing?.id,
         question: data.question,
@@ -52,13 +53,20 @@ export const runResearch = createServerFn({ method: "POST" })
         messages: [
           ...history,
           { role: "user", content: data.question, timestamp: now, sources_used: [] },
-          { role: "assistant", content: result.overview, timestamp: now, sources_used: sources, result },
+          { role: "assistant", content: result.overview, timestamp: now, sources_used: sources, result, website_mode: data.websiteMode, web_sources: webSources, ...(data.websiteMode ? { failover } : {}) },
         ],
         key_findings: result.key_findings,
         sources_used: Array.from(new Set([...(existing?.sources_used ?? []), ...sources])),
       });
-      return { ok: true as const, session };
+      return { ok: true as const, session, failover: data.websiteMode ? failover : null };
     } catch (error) {
+      if (error instanceof WebSearchFailedError) {
+        return {
+          ok: false as const,
+          error: "Web search is unavailable right now — both search keys failed. No web results were used. Please try again, or turn Website Mode off.",
+          failover: error.failover,
+        };
+      }
       console.error("[research] run failed", error instanceof Error ? error.name : "unknown");
       return { ok: false as const, error: SAFE_ERROR };
     }
@@ -83,4 +91,18 @@ export const deleteResearch = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const store = await import("./research-store.server");
     return { ok: await store.deleteSession(data.owner, data.id) };
+  });
+
+export const saveToBrain = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({ owner, id, note: z.string().trim().max(1000).optional() }).parse(d),
+  )
+  .handler(async ({ data }) => {
+    const store = await import("./research-store.server");
+    const session = await store.getSession(data.owner, data.id);
+    if (!session) return { ok: false };
+    const last = [...session.messages].reverse().find((m) => m.role === "assistant" && m.result);
+    if (!last?.result) return { ok: false };
+    const content = [`${session.title}`, last.result.overview, ...last.result.key_findings.map((f, i) => `${i + 1}. ${f}`)].join("\n");
+    return { ok: await store.saveBrainNote(data.owner, { content, note: data.note, sessionId: session.id }) };
   });

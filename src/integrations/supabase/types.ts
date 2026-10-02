@@ -14,6 +14,44 @@ export type Database = {
   }
   public: {
     Tables: {
+      brain_notes: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          note: string | null
+          owner_key: string
+          research_session_id: string | null
+          source: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          owner_key: string
+          research_session_id?: string | null
+          source?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          owner_key?: string
+          research_session_id?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brain_notes_research_session_id_fkey"
+            columns: ["research_session_id"]
+            isOneToOne: false
+            referencedRelation: "research_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       daily_brief_cache: {
         Row: {
           brief_date: string

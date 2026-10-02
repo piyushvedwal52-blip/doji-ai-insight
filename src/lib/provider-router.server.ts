@@ -47,9 +47,20 @@ function logFailure(attempt: Attempt, status: number | undefined) {
  * Runs each candidate at most once, in order, switching on rate limit, quota,
  * timeout, server error or unavailability. No retry loops.
  */
+export type AttemptTrace = { label: string; status: "Success" | "Failed" };
+
+const LABELS: Record<string, string> = {
+  GEMINI_API_KEY_1: "Gemini 1",
+  GEMINI_API_KEY_2: "Gemini 2",
+  GROQ_API_KEY_1: "Groq",
+  TAVILY_API_KEY_1: "Tavily Key 1",
+  TAVILY_API_KEY_2: "Tavily Key 2",
+};
+
 async function runChain<T>(
   attempts: Attempt[],
   run: (attempt: Attempt) => Promise<{ ok: true; value: T } | { ok: false; status?: number }>,
+  trace?: AttemptTrace[],
 ): Promise<T> {
   for (const attempt of attempts) {
     let result: { ok: true; value: T } | { ok: false; status?: number };
@@ -58,6 +69,7 @@ async function runChain<T>(
     } catch {
       result = { ok: false };
     }
+    trace?.push({ label: LABELS[attempt.keyName] ?? attempt.provider, status: result.ok ? "Success" : "Failed" });
     if (result.ok) return result.value;
     logFailure(attempt, result.status);
     if (!isSwitchable(result.status)) continue; // still only one try per provider
@@ -72,6 +84,8 @@ export type AiTextRequest = {
   system?: string;
   /** Ask the provider for a JSON-only response. */
   jsonMode?: boolean;
+  /** Optional collector of which providers were tried (labels only, no keys). */
+  trace?: AttemptTrace[];
 };
 
 /** Gemini key 1 -> Gemini key 2 -> Groq (fallback only). Returns text only. */
@@ -134,7 +148,7 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
     const text = (payload.choices?.[0]?.message?.content ?? "").trim();
     if (!text) return { ok: false, status: 502 };
     return { ok: true, value: { text } };
-  });
+  }, request.trace);
 }
 
 // ------------------------------------------------------------- Tavily web
@@ -147,7 +161,7 @@ export type TavilyResult = { title: string; url: string; content: string; publis
  */
 export async function searchWeb(
   query: string,
-  options: { websiteMode: boolean; topic?: "general" | "news"; days?: number; maxResults?: number },
+  options: { websiteMode: boolean; topic?: "general" | "news"; days?: number; maxResults?: number; trace?: AttemptTrace[] },
 ): Promise<{ results: TavilyResult[] }> {
   if (!options.websiteMode) return { results: [] };
 
@@ -183,7 +197,7 @@ export async function searchWeb(
         ...(item.published_date ? { publishedDate: item.published_date } : {}),
       }));
     return { ok: true, value: { results } };
-  });
+  }, options.trace);
 }
 
 /** Configuration status only — never values. */

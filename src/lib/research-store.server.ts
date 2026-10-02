@@ -17,7 +17,25 @@ export type ResearchMessage = {
   timestamp: string;
   sources_used: ResearchSource[];
   result?: ResearchResult;
+  website_mode?: boolean;
+  web_sources?: WebSource[];
+  failover?: ResearchFailover;
 };
+
+export type WebSource = { title: string; url: string; domain: string };
+export type FailoverStep = { label: string; status: "Success" | "Failed" };
+export type ResearchFailover = { tavily: FailoverStep[]; ai: FailoverStep[] };
+
+export async function saveBrainNote(owner: string, input: { content: string; note?: string | undefined; sessionId?: string | undefined }) {
+  const { error } = await supabaseAdmin.from("brain_notes").insert({
+    owner_key: owner,
+    content: input.content,
+    source: "deep_research",
+    research_session_id: input.sessionId ?? null,
+    note: input.note || null,
+  });
+  return !error;
+}
 
 export type ResearchSession = {
   id: string;

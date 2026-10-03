@@ -135,7 +135,12 @@ export async function runResearchEngine(input: {
         trace,
       });
       failover.tavily = trace;
-      webSources = results.slice(0, MAX_WEB_RESULTS).map((r) => ({ title: r.title || domainOf(r.url), url: r.url, domain: domainOf(r.url) }));
+      webSources = results.slice(0, MAX_WEB_RESULTS).map((r) => ({
+        title: r.title || domainOf(r.url),
+        url: r.url,
+        domain: domainOf(r.url),
+        ...(r.imageUrl ? { image_url: r.imageUrl } : {}),
+      }));
       webBlock = results
         .slice(0, MAX_WEB_RESULTS)
         .map((r, i) => `[W${i + 1}] ${r.title} (${domainOf(r.url)})\n${r.content.slice(0, 700)}`)

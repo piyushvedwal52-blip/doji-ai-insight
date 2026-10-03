@@ -2,6 +2,7 @@ import { ArrowRight, Clock, EllipsisVertical, FileText, Pin, Search, Trash2 } fr
 import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
+import { SafeRemoteImage } from "@/components/safe-remote-image";
 
 export type ResearchResult = {
   overview: string;
@@ -16,7 +17,7 @@ export type ResearchMessage = {
   sources_used: string[];
   result?: ResearchResult;
   website_mode?: boolean;
-  web_sources?: { title: string; url: string; domain: string }[];
+  web_sources?: { title: string; url: string; domain: string; image_url?: string }[];
 };
 
 export type FailoverStep = { label: string; status: "Success" | "Failed" };
@@ -42,13 +43,16 @@ export function FailoverPanel({ title, steps }: { title: string; steps: Failover
   );
 }
 
-export function SourcesCard({ sources }: { sources: { title: string; url: string; domain: string }[] }) {
+export function SourcesCard({ sources }: { sources: { title: string; url: string; domain: string; image_url?: string }[] }) {
   return (
     <section className="rounded-lg border border-border bg-background p-5 shadow-card">
       <h3 className="font-display text-lg font-extrabold text-foreground">Sources</h3>
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {sources.map((s) => (
           <div key={s.url} className="flex gap-3 rounded-md border border-border bg-surface p-3">
+            {s.image_url ? (
+              <SafeRemoteImage src={s.image_url} alt="" className="size-12 shrink-0 rounded-md object-cover" />
+            ) : null}
             <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-extrabold uppercase text-primary-foreground">{s.domain.charAt(0)}</span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-bold text-primary">{s.domain}</p>
@@ -165,6 +169,13 @@ export function ResultView({ message }: { message: ResearchMessage }) {
   if (!result) return null;
   return (
     <div className="space-y-5">
+      {message.website_mode && message.web_sources?.find((source) => source.image_url)?.image_url ? (
+        <SafeRemoteImage
+          src={message.web_sources.find((source) => source.image_url)?.image_url}
+          alt=""
+          className="aspect-[16/6] w-full rounded-lg border border-border object-cover shadow-card"
+        />
+      ) : null}
       <section className="rounded-lg border border-border bg-background p-5 shadow-card">
         <h3 className="flex items-center gap-2 font-display text-lg font-extrabold text-foreground">
           <FileText className="size-5 text-primary" /> Research Overview

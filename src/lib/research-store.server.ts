@@ -22,7 +22,7 @@ export type ResearchMessage = {
   failover?: ResearchFailover;
 };
 
-export type WebSource = { title: string; url: string; domain: string };
+export type WebSource = { title: string; url: string; domain: string; image_url?: string };
 export type FailoverStep = { label: string; status: "Success" | "Failed" };
 export type ResearchFailover = { tavily: FailoverStep[]; ai: FailoverStep[] };
 

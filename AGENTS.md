@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep remote editorial images optional and failure-isolated through the shared safe image renderer, because media must never block or break content flows.

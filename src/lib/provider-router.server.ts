@@ -153,7 +153,24 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
 
 // ------------------------------------------------------------- Tavily web
 
-export type TavilyResult = { title: string; url: string; content: string; publishedDate?: string };
+export type TavilyResult = { title: string; url: string; content: string; publishedDate?: string; imageUrl?: string };
+export type TavilyUsage = { credits?: number };
+
+function safeImageUrl(value: unknown): string | undefined {
+  const candidate =
+    typeof value === "string"
+      ? value
+      : value && typeof value === "object" && "url" in value && typeof value.url === "string"
+        ? value.url
+        : undefined;
+  if (!candidate) return undefined;
+  try {
+    const url = new URL(candidate);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Web search via Tavily key 1 -> key 2. Call ONLY when Deep Research Website
@@ -162,7 +179,7 @@ export type TavilyResult = { title: string; url: string; content: string; publis
 export async function searchWeb(
   query: string,
   options: { websiteMode: boolean; topic?: "general" | "news"; days?: number; maxResults?: number; trace?: AttemptTrace[] },
-): Promise<{ results: TavilyResult[] }> {
+): Promise<{ results: TavilyResult[]; usage?: TavilyUsage }> {
   if (!options.websiteMode) return { results: [] };
 
   const attempts: Attempt[] = [];
@@ -172,13 +189,15 @@ export async function searchWeb(
   if (key2) attempts.push({ provider: "tavily", keyName: "TAVILY_API_KEY_2", key: key2 });
   if (attempts.length === 0) throw new ProviderUnavailableError();
 
-  return runChain<{ results: TavilyResult[] }>(attempts, async (attempt) => {
+  return runChain<{ results: TavilyResult[]; usage?: TavilyUsage }>(attempts, async (attempt) => {
     const response = await fetchWithTimeout("https://api.tavily.com/search", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${attempt.key}` },
       body: JSON.stringify({
         query,
         search_depth: "basic",
+        include_images: true,
+        include_usage: true,
         max_results: options.maxResults ?? 8,
         ...(options.topic ? { topic: options.topic } : {}),
         ...(options.days !== undefined ? { days: options.days } : {}),
@@ -186,7 +205,8 @@ export async function searchWeb(
     });
     if (!response.ok) return { ok: false, status: response.status };
     const payload = (await response.json()) as {
-      results?: { title?: string; url?: string; content?: string; published_date?: string }[];
+      results?: { title?: string; url?: string; content?: string; published_date?: string; images?: unknown[] }[];
+      usage?: { credits?: number };
     };
     const results: TavilyResult[] = (payload.results ?? [])
       .filter((item) => item.url)
@@ -195,8 +215,13 @@ export async function searchWeb(
         url: item.url as string,
         content: item.content ?? "",
         ...(item.published_date ? { publishedDate: item.published_date } : {}),
+        ...(safeImageUrl(item.images?.[0]) ? { imageUrl: safeImageUrl(item.images?.[0]) } : {}),
       }));
-    return { ok: true, value: { results } };
+    const credits = typeof payload.usage?.credits === "number" ? payload.usage.credits : undefined;
+    console.info(
+      `[provider-router] Tavily usage via ${attempt.keyName}: basic baseline=1 credit; reported=${credits ?? "unavailable"}`,
+    );
+    return { ok: true, value: { results, ...(credits !== undefined ? { usage: { credits } } : {}) } };
   }, options.trace);
 }
 

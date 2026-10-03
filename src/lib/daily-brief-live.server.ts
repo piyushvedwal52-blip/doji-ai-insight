@@ -29,6 +29,7 @@ export type BriefItem = {
   source_name: string;
   source_url: string;
   published_at: string;
+  image_url?: string;
 };
 
 export type BriefCategoryResult = {
@@ -176,6 +177,7 @@ ${numbered}`;
             source_name: sourceName(item.sourceUrl),
             source_url: item.sourceUrl,
             published_at: publishedAt(byUrl.get(item.sourceUrl), now),
+            ...(byUrl.get(item.sourceUrl)?.imageUrl ? { image_url: byUrl.get(item.sourceUrl)?.imageUrl } : {}),
           }));
         return items;
       } catch {
@@ -205,6 +207,7 @@ function rawItems(category: BriefCategory, results: TavilyResult[]): BriefItem[]
     source_name: sourceName(result.url),
     source_url: result.url,
     published_at: publishedAt(result, now),
+    ...(result.imageUrl ? { image_url: result.imageUrl } : {}),
   }));
 }
 

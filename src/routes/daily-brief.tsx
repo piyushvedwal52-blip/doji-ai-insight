@@ -3,6 +3,7 @@ import { CheckCircle2, ChevronDown, Ellipsis, Languages } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { GoogleGIcon, SafeRemoteImage } from "@/components/safe-remote-image";
 import { cn } from "@/lib/utils";
 
 type DailyBriefItem = {
@@ -17,6 +18,7 @@ type DailyBriefItem = {
   source_name: string;
   source_url: string;
   published_at: string;
+  image_url?: string;
 };
 
 type CategoryResult = {
@@ -139,16 +141,21 @@ function LanguageMenu({ language, onChange }: { language: Language; onChange: (l
 
 function NewsCard({ item, language }: { item: DailyBriefItem; language: Language }) {
   const copy = localized(item, language);
+  const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(copy.headline)}&udm=50`;
   return (
     <article className="flex min-h-56 flex-col rounded-lg border border-border bg-card p-5 shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-blue sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="rounded-full bg-accent px-3 py-1 text-[11px] font-extrabold text-primary">{item.category} News</span>
         <span className="flex items-center gap-1.5 text-xs font-bold text-primary"><CheckCircle2 className="size-4" />Verified</span>
       </div>
+      <SafeRemoteImage src={item.image_url} alt="" className="mt-4 aspect-[16/7] w-full rounded-md object-cover" />
       <h3 className="mt-5 text-lg font-extrabold leading-7 text-foreground sm:text-xl">{copy.headline}</h3>
       <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted-foreground">{copy.summary}</p>
       <div className="mt-auto flex items-center gap-2 border-t border-border pt-4 text-xs font-semibold text-muted-foreground">
         <span className="truncate">{item.source_name}</span><span aria-hidden="true">·</span><time dateTime={item.published_at}>{relativeTime(item.published_at)}</time>
+        <a href={googleUrl} target="_blank" rel="noopener noreferrer" aria-label="Research this on Google" className="ml-auto shrink-0 rounded-full p-1 hover:bg-accent">
+          <GoogleGIcon className="size-4" />
+        </a>
       </div>
     </article>
   );

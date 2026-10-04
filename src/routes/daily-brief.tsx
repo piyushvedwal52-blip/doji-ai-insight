@@ -344,7 +344,7 @@ function DailyBrief() {
               <div className="h-px flex-1 bg-border" />
             </div>
             <div className="grid gap-4 xl:grid-cols-2">
-              {dateItems.map((item) => <NewsCard key={item.id} item={item} language={language} />)}
+              {dateItems.map((item, index) => <NewsCard key={`${item.id}::${index}`} item={item} language={language} />)}
             </div>
           </section>
         ))}

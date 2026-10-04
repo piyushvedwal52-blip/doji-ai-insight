@@ -52,7 +52,8 @@ export type AttemptTrace = { label: string; status: "Success" | "Failed" };
 const LABELS: Record<string, string> = {
   GEMINI_API_KEY_1: "Gemini 1",
   GEMINI_API_KEY_2: "Gemini 2",
-  GROQ_API_KEY_1: "Groq",
+  GROQ_API_KEY_1: "Groq 1",
+  GROQ_API_KEY_2: "Groq 2",
   TAVILY_API_KEY_1: "Tavily Key 1",
   TAVILY_API_KEY_2: "Tavily Key 2",
 };
@@ -88,15 +89,17 @@ export type AiTextRequest = {
   trace?: AttemptTrace[];
 };
 
-/** Gemini key 1 -> Gemini key 2 -> Groq (fallback only). Returns text only. */
+/** Gemini key 1 -> Gemini key 2 -> Groq key 1 -> Groq key 2 (fallback only). Returns text only. */
 export async function generateAiText(request: AiTextRequest): Promise<{ text: string }> {
   const attempts: Attempt[] = [];
   const gemini1 = secret("GEMINI_API_KEY_1");
   const gemini2 = secret("GEMINI_API_KEY_2");
-  const groq = secret("GROQ_API_KEY_1");
+  const groq1 = secret("GROQ_API_KEY_1");
+  const groq2 = secret("GROQ_API_KEY_2");
   if (gemini1) attempts.push({ provider: "gemini", keyName: "GEMINI_API_KEY_1", key: gemini1 });
   if (gemini2) attempts.push({ provider: "gemini", keyName: "GEMINI_API_KEY_2", key: gemini2 });
-  if (groq) attempts.push({ provider: "groq", keyName: "GROQ_API_KEY_1", key: groq });
+  if (groq1) attempts.push({ provider: "groq", keyName: "GROQ_API_KEY_1", key: groq1 });
+  if (groq2) attempts.push({ provider: "groq", keyName: "GROQ_API_KEY_2", key: groq2 });
   if (attempts.length === 0) throw new ProviderUnavailableError();
 
   return runChain<{ text: string }>(attempts, async (attempt) => {
@@ -233,5 +236,6 @@ export function getProviderKeyStatus(): Record<string, boolean> {
     GEMINI_API_KEY_1: Boolean(secret("GEMINI_API_KEY_1")),
     GEMINI_API_KEY_2: Boolean(secret("GEMINI_API_KEY_2")),
     GROQ_API_KEY_1: Boolean(secret("GROQ_API_KEY_1")),
+    GROQ_API_KEY_2: Boolean(secret("GROQ_API_KEY_2")),
   };
 }

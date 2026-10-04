@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 type SafeRemoteImageProps = {
-  src?: string;
+  src?: string | undefined;
   alt: string;
   className?: string;
 };

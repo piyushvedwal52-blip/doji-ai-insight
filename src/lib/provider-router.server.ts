@@ -153,7 +153,7 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
 
 // ------------------------------------------------------------- Tavily web
 
-export type TavilyResult = { title: string; url: string; content: string; publishedDate?: string; imageUrl?: string };
+export type TavilyResult = { title: string; url: string; content: string; publishedDate?: string; imageUrl?: string | undefined };
 export type TavilyUsage = { credits?: number };
 
 function safeImageUrl(value: unknown): string | undefined {

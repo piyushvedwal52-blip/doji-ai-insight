@@ -9,4 +9,4 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
-- Keep remote editorial images optional and failure-isolated through the shared safe image renderer, because media must never block or break content flows.
+- Keep remote editorial images optional and failure-isolated through the shared safe image renderer, because media must never block or break content flows. Its slow-load guard may only drop an image that never finished loading — an image that already rendered must stay visible, so cancel the guard as soon as the load succeeds.

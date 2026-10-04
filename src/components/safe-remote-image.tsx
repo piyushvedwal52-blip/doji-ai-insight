@@ -26,11 +26,16 @@ export function SafeRemoteImage({ src, alt, className }: SafeRemoteImageProps) {
     if (!url) return;
 
     let active = true;
+    let loaded = false;
+    let timeout = 0;
     let image: HTMLImageElement | null = null;
     try {
       image = new Image();
       image.referrerPolicy = "no-referrer";
       image.onload = () => {
+        loaded = true;
+        // The image rendered: drop the safety timer so it can never clear it later.
+        if (timeout) window.clearTimeout(timeout);
         if (active) setLoadedSrc(url);
       };
       image.onerror = () => {
@@ -41,10 +46,13 @@ export function SafeRemoteImage({ src, alt, className }: SafeRemoteImageProps) {
       setLoadedSrc(null);
     }
 
-    const timeout = window.setTimeout(() => {
-      if (active) setLoadedSrc(null);
-      if (image) image.src = "";
-    }, 8_000);
+    // Only guards images that never finish loading; a loaded image is never cleared.
+    if (!loaded) {
+      timeout = window.setTimeout(() => {
+        if (active) setLoadedSrc(null);
+        if (image) image.src = "";
+      }, 8_000);
+    }
 
     return () => {
       active = false;

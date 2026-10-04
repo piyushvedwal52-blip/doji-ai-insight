@@ -29,7 +29,7 @@ export type BriefItem = {
   source_name: string;
   source_url: string;
   published_at: string;
-  image_url?: string;
+  image_url?: string | undefined;
 };
 
 export type BriefCategoryResult = {

@@ -194,7 +194,7 @@ export function DojiShell({ children }: { children: ReactNode }) {
       </aside>
       <div className="lg:pl-[258px]">
         <TopBar />
-        <main className="pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
+        <main className="pb-[calc(4rem+1px+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
       </div>
       <BottomNavigation />
     </div>

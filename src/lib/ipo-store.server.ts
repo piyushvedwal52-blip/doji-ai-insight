@@ -182,12 +182,56 @@ export async function deleteIpoById(id: string): Promise<boolean> {
   return true;
 }
 
+/** Today's date (YYYY-MM-DD) in India, where these IPOs trade. */
+export function istToday(): string {
+  return new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** Status from the stored dates; the stored value is only a fallback when dates are missing. */
+export function deriveIpoStatus(
+  open: string | null,
+  close: string | null,
+  fallback: string,
+  today: string = istToday(),
+): string {
+  if (open && today < open) return "Upcoming";
+  if (open && close && today >= open && today <= close) return "Open";
+  if (close && today > close) return "Closed";
+  return fallback;
+}
+
 function normalizeRow(record: Record<string, unknown>): StoredIpo {
   return {
     ...record,
+    status: deriveIpoStatus(
+      (record["open_date"] as string | null) ?? null,
+      (record["close_date"] as string | null) ?? null,
+      String(record["status"] ?? "Upcoming"),
+    ),
     use_of_funds: Array.isArray(record["use_of_funds"]) ? (record["use_of_funds"] as string[]) : [],
     key_risks: Array.isArray(record["key_risks"]) ? (record["key_risks"] as string[]) : [],
   } as StoredIpo;
+}
+
+/** Daily: rewrite any stored status that no longer matches its dates. */
+export async function refreshStoredStatuses(): Promise<number> {
+  const { data, error } = await supabaseAdmin
+    .from("ipos")
+    .select("id, status, open_date, close_date")
+    .is("deleted_at", null);
+  if (error) {
+    console.error("[ipo-store] status refresh read failed", error.message);
+    return 0;
+  }
+  let changed = 0;
+  for (const ipo of data ?? []) {
+    const next = deriveIpoStatus(ipo.open_date, ipo.close_date, ipo.status);
+    if (next === ipo.status) continue;
+    const { error: updateError } = await supabaseAdmin.from("ipos").update({ status: next } as never).eq("id", ipo.id);
+    if (updateError) console.error("[ipo-store] status refresh failed", updateError.message);
+    else changed += 1;
+  }
+  return changed;
 }
 
 /** Every active IPO, upcoming first, then open, then closed. */

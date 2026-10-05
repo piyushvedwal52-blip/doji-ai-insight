@@ -2,7 +2,7 @@
 // internal sources, then produce a structured answer. No web calls.
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { listIpos } from "./ipo-store.server";
+import { istToday, listIpos } from "./ipo-store.server";
 import { generateAiText, searchWeb, type AttemptTrace } from "./provider-router.server";
 import {
   recentFindings,
@@ -91,15 +91,25 @@ async function dailyBriefContext(): Promise<string> {
   return lines.join("\n");
 }
 
+const MAX_IPO_CONTEXT = 50;
+const STATUS_ORDER: Record<string, number> = { Open: 0, Upcoming: 1, Closed: 2 };
+
 async function ipoContext(): Promise<string> {
-  const ipos = await listIpos();
-  return ipos
-    .slice(0, 20)
+  // listIpos already derives each status from today's date.
+  const ipos = [...(await listIpos())].sort(
+    (a, b) => (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3),
+  );
+  const counts = ["Open", "Upcoming", "Closed"]
+    .map((s) => `${s}: ${ipos.filter((ipo) => ipo.status === s).length}`)
+    .join(", ");
+  const lines = ipos
+    .slice(0, MAX_IPO_CONTEXT)
     .map(
       (ipo) =>
         `- ${ipo.company_name} (${ipo.ipo_type}, ${ipo.exchange}, ${ipo.status}) sector: ${ipo.sector ?? "n/a"}; opens ${ipo.open_date ?? "n/a"}, closes ${ipo.close_date ?? "n/a"}, listing ${ipo.listing_date ?? "n/a"}; price ${ipo.price_band ?? "n/a"}; size ${ipo.issue_size ?? "n/a"}; revenue ${ipo.revenue ?? "n/a"}; net profit ${ipo.net_profit ?? "n/a"}`,
-    )
-    .join("\n");
+    );
+  if (!lines.length) return "";
+  return [`Today (IST): ${istToday()}. Complete IPO list — totals ${counts}. List every matching IPO when asked.`, ...lines].join("\n");
 }
 
 async function pastResearchContext(owner: string, excludeId?: string): Promise<string> {

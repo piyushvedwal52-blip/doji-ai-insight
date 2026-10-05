@@ -8,6 +8,7 @@ import {
 } from "./ipo-provider.server";
 import {
   markSyncAttempt,
+  refreshStoredStatuses,
   removeExpiredIpos,
   syncAttemptedToday,
   upsertIpos,
@@ -23,8 +24,10 @@ export type SyncResult = {
 
 /** Runs the sync once. `force` bypasses the once-per-day guard (cron/manual). */
 export async function syncIpos(options: { force?: boolean } = {}): Promise<SyncResult> {
-  // Expiry is enforced on every run, independent of the provider.
+  // Expiry and date-derived status are enforced on every run, independent of the provider.
   const expired = await removeExpiredIpos();
+  const restatused = await refreshStoredStatuses();
+  if (restatused) console.log(`[ipo-sync] corrected ${restatused} stale statuses`);
 
   if (!isIpoProviderConfigured()) {
     console.error(`[ipo-sync] ${IPO_PROVIDER_KEY_NAME} is not configured`);

@@ -69,6 +69,39 @@ function Navigation({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
   );
 }
 
+function BottomNavigation() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+
+  return (
+    <nav
+      aria-label="Mobile navigation"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
+      <div className="grid grid-cols-5">
+        {navigation.map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.to;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={cn(
+                "flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-center text-[9px] font-semibold leading-tight transition-colors",
+                active
+                  ? "bg-primary text-primary-foreground shadow-blue"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              <Icon className="size-[18px] shrink-0" strokeWidth={active ? 2.2 : 1.8} />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 function AccountChip() {
   return (
     <div className="flex items-center gap-3 border-t border-border pt-5">
@@ -161,8 +194,9 @@ export function DojiShell({ children }: { children: ReactNode }) {
       </aside>
       <div className="lg:pl-[258px]">
         <TopBar />
-        <main>{children}</main>
+        <main className="pb-[calc(4rem+1px+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
       </div>
+      <BottomNavigation />
     </div>
   );
 }

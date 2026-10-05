@@ -67,7 +67,7 @@ export const runResearch = createServerFn({ method: "POST" })
           failover: error.failover,
         };
       }
-      console.error("[research] run failed", error instanceof Error ? error.name : "unknown");
+      console.error("[research] run failed", error instanceof Error ? error.name + ":" + error.message.slice(0,200) : "unknown");
       return { ok: false as const, error: SAFE_ERROR };
     }
   });

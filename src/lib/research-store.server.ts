@@ -27,14 +27,10 @@ export type FailoverStep = { label: string; status: "Success" | "Failed" };
 export type ResearchFailover = { tavily: FailoverStep[]; ai: FailoverStep[] };
 
 export async function saveBrainNote(owner: string, input: { content: string; note?: string | undefined; sessionId?: string | undefined }) {
-  const { error } = await supabaseAdmin.from("brain_notes").insert({
-    owner_key: owner,
-    content: input.content,
-    source: "deep_research",
-    research_session_id: input.sessionId ?? null,
-    note: input.note || null,
-  });
-  return !error;
+  // Writes into the single Brain table (brain_memories) as a confirmed memory.
+  const { createMemory } = await import("./brain-store.server");
+  const content = input.note ? `${input.content}\n\nNote: ${input.note}` : input.content;
+  return createMemory(owner, { content, category: "Interests", status: "confirmed", source: "deep_research", sessionId: input.sessionId ?? null });
 }
 
 export type ResearchSession = {

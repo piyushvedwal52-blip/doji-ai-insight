@@ -353,11 +353,11 @@ function HistoryRow({
   );
 }
 
-export function ConfirmDialog({ busy, onCancel, onConfirm }: { busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+export function ConfirmDialog({ busy, onCancel, onConfirm, title = "Delete this research?" }: { busy: boolean; onCancel: () => void; onConfirm: () => void; title?: string }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-research-title">
       <div className="w-full max-w-sm rounded-lg border border-border bg-background p-6 shadow-card">
-        <h2 id="delete-research-title" className="text-lg font-extrabold text-foreground">Delete this research?</h2>
+        <h2 id="delete-research-title" className="text-lg font-extrabold text-foreground">{title}</h2>
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" disabled={busy} onClick={onCancel} className="rounded-md border border-border px-4 py-2 text-sm font-bold text-foreground hover:bg-accent">Cancel</button>
           <button type="button" disabled={busy} onClick={onConfirm} className="rounded-md bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-60">{busy ? "Deleting…" : "Delete"}</button>

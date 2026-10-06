@@ -26,6 +26,7 @@ import {
   runResearch,
   saveToBrain,
 } from "@/lib/research.functions";
+import { finishResearchSession } from "@/lib/brain.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/deep-research")({
@@ -83,6 +84,17 @@ function DeepResearch() {
   const [brainSaved, setBrainSaved] = useState(false);
   const saveBrain = useServerFn(saveToBrain);
   const historyRef = useRef<HTMLDivElement>(null);
+  const finish = useServerFn(finishResearchSession);
+
+  // A session counts as finished when the user leaves it (new research,
+  // another session, or another page). One Brain analysis per finished session.
+  useEffect(() => {
+    if (!owner || !sessionId) return;
+    const left = sessionId;
+    return () => {
+      void finish({ data: { owner, id: left } }).catch(() => undefined);
+    };
+  }, [owner, sessionId, finish]);
 
   const refreshList = useCallback(async () => {
     if (!owner) return;

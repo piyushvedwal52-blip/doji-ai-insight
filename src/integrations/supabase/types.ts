@@ -14,6 +14,56 @@ export type Database = {
   }
   public: {
     Tables: {
+      brain_memories: {
+        Row: {
+          category: string
+          content: string
+          created_at: string
+          id: string
+          legacy_note_id: string | null
+          owner_key: string
+          pinned: boolean
+          research_session_id: string | null
+          source: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          content: string
+          created_at?: string
+          id?: string
+          legacy_note_id?: string | null
+          owner_key: string
+          pinned?: boolean
+          research_session_id?: string | null
+          source?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          content?: string
+          created_at?: string
+          id?: string
+          legacy_note_id?: string | null
+          owner_key?: string
+          pinned?: boolean
+          research_session_id?: string | null
+          source?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brain_memories_research_session_id_fkey"
+            columns: ["research_session_id"]
+            isOneToOne: false
+            referencedRelation: "research_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brain_notes: {
         Row: {
           content: string
@@ -300,6 +350,7 @@ export type Database = {
       }
       research_sessions: {
         Row: {
+          brain_analyzed_count: number
           created_at: string
           id: string
           key_findings: Json
@@ -311,6 +362,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          brain_analyzed_count?: number
           created_at?: string
           id?: string
           key_findings?: Json
@@ -322,6 +374,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          brain_analyzed_count?: number
           created_at?: string
           id?: string
           key_findings?: Json

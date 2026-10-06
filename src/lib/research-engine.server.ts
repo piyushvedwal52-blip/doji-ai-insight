@@ -60,7 +60,7 @@ export async function classifySources(question: string): Promise<ResearchSource[
         "Sources:",
         "- daily_brief: recent verified news by category (global, India, AI, tech, startups, business, policy, economy)",
         "- ipo: Indian Mainboard/SME IPOs with dates, price band, issue size, financials",
-        "- brain: the user's saved long-term notes",
+        "- brain: the user's own saved memories (their goals, projects, preferences, interests, business ideas, investments) — pick only when the question concerns the user personally or refers to their plans",
         "- past_research: the user's earlier research titles and findings",
         "",
         `Question: ${question.slice(0, 600)}`,
@@ -117,9 +117,10 @@ async function pastResearchContext(owner: string, excludeId?: string): Promise<s
   return rows.map((row) => `- ${row.title}: ${row.key_findings.join(" | ")}`).join("\n");
 }
 
-/** Brain has no storage yet — skip silently. */
-async function brainContext(): Promise<string> {
-  return "";
+/** Confirmed Brain memories only; empty string means skip silently. */
+async function brainContext(owner: string): Promise<string> {
+  const { confirmedContext } = await import("./brain-store.server");
+  return confirmedContext(owner);
 }
 
 export async function runResearchEngine(input: {
@@ -162,6 +163,7 @@ export async function runResearchEngine(input: {
   }
 
   const picked = await classifySources(input.question);
+  console.info("[research] sources picked", picked.join(",") || "none");
 
   const blocks: string[] = [];
   const used: ResearchSource[] = [];
@@ -171,7 +173,7 @@ export async function runResearchEngine(input: {
       if (source === "daily_brief") text = await dailyBriefContext();
       if (source === "ipo") text = await ipoContext();
       if (source === "past_research") text = await pastResearchContext(input.owner, input.sessionId);
-      if (source === "brain") text = await brainContext();
+      if (source === "brain") text = await brainContext(input.owner);
     } catch {
       text = "";
     }

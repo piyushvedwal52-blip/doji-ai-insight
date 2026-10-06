@@ -1,0 +1,156 @@
+// Server-only Brain memory store. Single source of truth: brain_memories.
+// Every query is scoped to the caller's owner key.
+
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { generateAiText } from "./provider-router.server";
+
+export const BRAIN_CATEGORIES = ["Goals", "Projects", "Preferences", "Interests", "Business Ideas", "Investments"] as const;
+export type BrainCategory = (typeof BRAIN_CATEGORIES)[number];
+
+export type BrainMemory = {
+  id: string;
+  content: string;
+  category: BrainCategory;
+  status: "confirmed" | "suggested";
+  source: "manual" | "deep_research";
+  research_session_id: string | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+const COLS = "id, content, category, status, source, research_session_id, pinned, created_at, updated_at";
+
+export async function listMemories(owner: string): Promise<BrainMemory[]> {
+  const { data, error } = await supabaseAdmin
+    .from("brain_memories")
+    .select(COLS)
+    .eq("owner_key", owner)
+    .order("pinned", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if (error) throw new Error("Could not load Brain.");
+  return (data ?? []) as BrainMemory[];
+}
+
+export async function createMemory(
+  owner: string,
+  input: { content: string; category: BrainCategory; status: "confirmed" | "suggested"; source: "manual" | "deep_research"; sessionId?: string | null },
+) {
+  const { error } = await supabaseAdmin.from("brain_memories").insert({
+    owner_key: owner,
+    content: input.content,
+    category: input.category,
+    status: input.status,
+    source: input.source,
+    research_session_id: input.sessionId ?? null,
+  });
+  return !error;
+}
+
+export async function updateMemory(owner: string, id: string, patch: { content?: string; category?: BrainCategory; pinned?: boolean; status?: "confirmed" }) {
+  const { error } = await supabaseAdmin
+    .from("brain_memories")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("owner_key", owner);
+  return !error;
+}
+
+export async function deleteMemory(owner: string, id: string) {
+  const { error } = await supabaseAdmin.from("brain_memories").delete().eq("id", id).eq("owner_key", owner);
+  return !error;
+}
+
+/** Only CONFIRMED memories are ever used as AI context. */
+export async function confirmedContext(owner: string): Promise<string> {
+  const { data } = await supabaseAdmin
+    .from("brain_memories")
+    .select("content, category")
+    .eq("owner_key", owner)
+    .eq("status", "confirmed")
+    .order("pinned", { ascending: false })
+    .order("updated_at", { ascending: false })
+    .limit(30);
+  return (data ?? []).map((m) => `- [${m.category}] ${m.content.slice(0, 500)}`).join("\n");
+}
+
+function parseJson(text: string): Record<string, unknown> | null {
+  const match = text.replace(/```(?:json)?/gi, "").match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[0]) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs once per finished session (re-runs only if the session grew since the
+ * last analysis). One small AI call; creates at most one SUGGESTED memory.
+ */
+export async function analyzeSession(owner: string, sessionId: string): Promise<"suggested" | "none" | "skipped"> {
+  const { data: row } = await supabaseAdmin
+    .from("research_sessions")
+    .select("id, title, messages, brain_analyzed_count")
+    .eq("owner_key", owner)
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (!row) return "skipped";
+  const messages = (row.messages as { role: string; content: string; result?: { overview?: string; key_findings?: string[] } }[]) ?? [];
+  if (messages.length === 0 || messages.length <= (row.brain_analyzed_count ?? 0)) return "skipped";
+
+  // Claim first so concurrent calls don't double-analyze.
+  const { data: claimed } = await supabaseAdmin
+    .from("research_sessions")
+    .update({ brain_analyzed_count: messages.length })
+    .eq("id", sessionId)
+    .eq("owner_key", owner)
+    .eq("brain_analyzed_count", row.brain_analyzed_count ?? 0)
+    .select("id");
+  if (!claimed?.length) return "skipped";
+
+  const transcript = messages
+    .slice(-8)
+    .map((m) => (m.role === "user" ? `User: ${m.content}` : `Assistant: ${m.result?.overview ?? m.content}`))
+    .join("\n")
+    .slice(0, 3500);
+
+  try {
+    const { text } = await generateAiText({
+      jsonMode: true,
+      system: [
+        "You decide if a research conversation reveals something about the USER worth remembering long-term:",
+        "a personal goal, project, preference, interest, business idea, or investment plan/strategy the user stated or is pursuing.",
+        "Generic factual questions (news, definitions, lookups) are NOT worth remembering.",
+        'Reply JSON only: {"remember":false} or {"remember":true,"category":"Goals|Projects|Preferences|Interests|Business Ideas|Investments","content":"one concise sentence about the user, max 200 chars"}',
+      ].join("\n"),
+      prompt: transcript,
+    });
+    const parsed = parseJson(text);
+    if (!parsed || parsed["remember"] !== true) return "none";
+    const category = BRAIN_CATEGORIES.find((c) => c === parsed["category"]) ?? "Interests";
+    const content = typeof parsed["content"] === "string" ? parsed["content"].trim().slice(0, 500) : "";
+    if (!content) return "none";
+    await createMemory(owner, { content, category, status: "suggested", source: "deep_research", sessionId });
+    return "suggested";
+  } catch {
+    // Allow a later retry if the AI call failed.
+    await supabaseAdmin.from("research_sessions").update({ brain_analyzed_count: row.brain_analyzed_count ?? 0 }).eq("id", sessionId).eq("owner_key", owner);
+    return "skipped";
+  }
+}
+
+/** Analyze sessions idle for 10+ minutes that grew since last analysis (max 3 per call). */
+export async function analyzeIdleSessions(owner: string) {
+  const cutoff = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data } = await supabaseAdmin
+    .from("research_sessions")
+    .select("id, messages, brain_analyzed_count")
+    .eq("owner_key", owner)
+    .lt("updated_at", cutoff)
+    .order("updated_at", { ascending: false })
+    .limit(20);
+  const pending = (data ?? []).filter((r) => ((r.messages as unknown[]) ?? []).length > (r.brain_analyzed_count ?? 0)).slice(0, 3);
+  for (const r of pending) await analyzeSession(owner, r.id);
+}

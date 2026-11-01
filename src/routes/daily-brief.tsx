@@ -236,6 +236,7 @@ function DailyBrief() {
   const translatePending = async () => {
     if (translating.current) return;
     translating.current = true;
+    await new Promise((resolve) => setTimeout(resolve, 0));
     try {
       for (;;) {
         const target = resultsRef.current.find(

@@ -19,6 +19,7 @@ type DailyBriefItem = {
   source_url: string;
   published_at: string;
   image_url?: string;
+  needs_translation?: boolean;
 };
 
 type CategoryResult = {
@@ -73,8 +74,10 @@ function BriefMessage({ title, detail }: { title: string; detail: string }) {
 }
 
 function localized(item: DailyBriefItem, language: Language) {
-  if (language === "Hindi") return { headline: item.headline_hindi, summary: item.summary_hindi };
-  if (language === "Hinglish") return { headline: item.headline_hinglish, summary: item.summary_hinglish };
+  if (language === "Hindi")
+    return { headline: item.headline_hindi || item.headline_english, summary: item.summary_hindi || item.summary_english };
+  if (language === "Hinglish")
+    return { headline: item.headline_hinglish || item.headline_english, summary: item.summary_hinglish || item.summary_english };
   return { headline: item.headline_english, summary: item.summary_english };
 }
 
@@ -186,6 +189,19 @@ async function requestCategory(target: string): Promise<CategoryResult> {
   return first;
 }
 
+/** Translation-only request for one saved category. AI only, never Tavily. */
+async function requestTranslation(target: string): Promise<CategoryResult | null> {
+  const response = await fetch("/api/daily-brief", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ translate: target }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) return null;
+  const payload = (await response.json()) as { result?: CategoryResult | null };
+  return payload.result ?? null;
+}
+
 /** Today's saved brief from the database. No provider calls. */
 async function requestSaved(): Promise<CategoryResult[]> {
   const response = await fetch("/api/daily-brief", {
@@ -211,6 +227,43 @@ function DailyBrief() {
   }, []);
 
   const loadAll = useRef<() => void>(() => {});
+  const attempted = useRef(new Set<string>());
+  const translating = useRef(false);
+  const resultsRef = useRef<CategoryResult[]>([]);
+  resultsRef.current = results;
+
+  // Background, one category at a time; each category is attempted once per visit.
+  const translatePending = async () => {
+    if (translating.current) return;
+    translating.current = true;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      for (;;) {
+        const target = resultsRef.current.find(
+          (entry) =>
+            entry.status === "ok" &&
+            !attempted.current.has(entry.category) &&
+            entry.items.some((item) => item.needs_translation),
+        );
+        if (!target) break;
+        attempted.current.add(target.category);
+        try {
+          const translated = await requestTranslation(target.category);
+          if (translated && translated.status === "ok") {
+            setResults((previous) => {
+              const next = previous.map((entry) => (entry.category === translated.category ? translated : entry));
+              resultsRef.current = next;
+              return next;
+            });
+          }
+        } catch {
+          // Keep showing English text silently.
+        }
+      }
+    } finally {
+      translating.current = false;
+    }
+  };
 
   const merge = (result: CategoryResult) =>
     setResults((previous) => {
@@ -262,6 +315,7 @@ function DailyBrief() {
         setFailedRequest(true);
       }
       setLoading(false);
+      void translatePending();
     };
 
     loadAll.current = () => void load();
@@ -281,11 +335,13 @@ function DailyBrief() {
       }
     }
     setRetrying([]);
+    void translatePending();
   };
 
   const changeLanguage = (next: Language) => {
     setLanguage(next);
     window.localStorage.setItem("doji-brief-language", next);
+    if (next !== "English") void translatePending();
   };
 
   const visible = useMemo(

@@ -2,7 +2,7 @@
 // once per Asia/Kolkata date. Failed categories are never saved.
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { BriefCategoryResult, BriefItem } from "./daily-brief-live.server";
+import { needsTranslation, type BriefCategoryResult, type BriefItem } from "./daily-brief-live.server";
 
 const TIME_ZONE = "Asia/Kolkata";
 
@@ -34,7 +34,10 @@ export async function loadSavedBrief(date: string): Promise<BriefCategoryResult[
     ...(row.status === "empty"
       ? { message: "No verified news was found for this category at the moment." }
       : {}),
-    items: (row.items as unknown as BriefItem[]) ?? [],
+    items: ((row.items as unknown as BriefItem[]) ?? []).map((item) => ({
+      ...item,
+      needs_translation: needsTranslation(item),
+    })),
   }));
 }
 
@@ -53,4 +56,15 @@ export async function saveBriefCategory(date: string, result: BriefCategoryResul
   );
 
   if (error) console.error("[daily-brief-store] save failed", error.message);
+}
+
+/** Translates one saved category's flagged items once and saves them back. */
+export async function translateSavedCategory(date: string, category: string): Promise<BriefCategoryResult | null> {
+  const { translateFlaggedItems } = await import("./daily-brief-live.server");
+  const saved = (await loadSavedBrief(date)).find((entry) => entry.category === category);
+  if (!saved || saved.status !== "ok") return saved ?? null;
+  const { items, changed } = await translateFlaggedItems(saved.items);
+  const result = { ...saved, items };
+  if (changed) await saveBriefCategory(date, result);
+  return result;
 }

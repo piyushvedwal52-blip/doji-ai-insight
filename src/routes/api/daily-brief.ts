@@ -32,6 +32,19 @@ export const Route = createFileRoute("/api/daily-brief")({
           return Response.json({ error: "Invalid request." }, { status: 400 });
         }
 
+        // Translation-only request: AI only, no Tavily.
+        const translate = z.object({ translate: z.string().min(1).max(60) }).safeParse(body);
+        if (translate.success) {
+          try {
+            const { translateSavedCategory } = await import("@/lib/daily-brief-store.server");
+            const result = await translateSavedCategory(briefDate(), translate.data.translate);
+            return Response.json({ result }, { headers: { "cache-control": "no-store" } });
+          } catch (error) {
+            console.error("[api/daily-brief translate]", error);
+            return Response.json({ error: "Service temporarily unavailable. Please try again." }, { status: 503 });
+          }
+        }
+
         const parsed = BodySchema.safeParse(body);
         if (!parsed.success) {
           return Response.json({ error: "Invalid request." }, { status: 400 });

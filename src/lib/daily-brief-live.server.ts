@@ -36,7 +36,21 @@ export type BriefItem = {
   source_url: string;
   published_at: string;
   image_url?: string | undefined;
+  /** True while Hindi/Hinglish text is missing or merely copied English. */
+  needs_translation?: boolean | undefined;
 };
+
+/** Copied English is never a real translation. */
+export function needsTranslation(item: BriefItem): boolean {
+  if (item.needs_translation === true) return true;
+  const same = (a?: string, b?: string) => !a || !a.trim() || a.trim() === (b ?? "").trim();
+  return (
+    same(item.headline_hindi, item.headline_english) ||
+    same(item.headline_hinglish, item.headline_english) ||
+    same(item.summary_hindi, item.summary_english) ||
+    same(item.summary_hinglish, item.summary_english)
+  );
+}
 
 export type BriefCategoryResult = {
   category: BriefCategory;
@@ -190,7 +204,8 @@ ${numbered}`;
             source_url: item.sourceUrl,
             published_at: publishedAt(byUrl.get(item.sourceUrl), now),
             ...(byUrl.get(item.sourceUrl)?.imageUrl ? { image_url: byUrl.get(item.sourceUrl)?.imageUrl } : {}),
-          }));
+          }))
+          .map((item) => ({ ...item, needs_translation: needsTranslation(item) }));
         return items;
       } catch {
         // fall through to retry
@@ -220,7 +235,63 @@ function rawItems(category: BriefCategory, results: TavilyResult[]): BriefItem[]
     source_url: result.url,
     published_at: publishedAt(result, now),
     ...(result.imageUrl ? { image_url: result.imageUrl } : {}),
+    needs_translation: true,
   }));
+}
+
+type Translation = { index?: number; headlineHindi?: string; headlineHinglish?: string; summaryHindi?: string; summaryHinglish?: string };
+
+/**
+ * One batched AI call translating ONLY existing English text of flagged items.
+ * Uses the shared failover chain with the existing 2s/4s retries. Never throws;
+ * items that cannot be translated are returned unchanged (still flagged).
+ */
+export async function translateFlaggedItems(items: BriefItem[]): Promise<{ items: BriefItem[]; changed: boolean }> {
+  const flagged = items.map((item, index) => ({ item, index })).filter(({ item }) => needsTranslation(item));
+  if (flagged.length === 0) return { items, changed: false };
+
+  const system =
+    "You are a faithful translator. Translate ONLY the supplied English text. Never add, remove, invent, or change any fact, name, or number. Output valid JSON only, no markdown.";
+  const prompt = `Translate each item's English headline and summary into Hindi (Devanagari script) and Hinglish (Hindi written in Latin script).
+
+Return JSON: {"items":[{"index":0,"headlineHindi":"","headlineHinglish":"","summaryHindi":"","summaryHinglish":""}]}
+
+Items:
+${flagged.map(({ item, index }) => JSON.stringify({ index, headline: item.headline_english, summary: item.summary_english })).join("\n")}`;
+
+  for (let attempt = 0; attempt <= AI_BACKOFF_MS.length; attempt += 1) {
+    try {
+      const { text } = await generateAiText({ system, prompt, jsonMode: true });
+      const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      const parsed = JSON.parse(cleaned) as { items?: Translation[] };
+      const next = [...items];
+      let changed = false;
+      for (const t of parsed.items ?? []) {
+        const original = typeof t.index === "number" ? next[t.index] : undefined;
+        if (!original || !needsTranslation(original)) continue;
+        if (!t.headlineHindi || !t.headlineHinglish || !t.summaryHindi || !t.summaryHinglish) continue;
+        const candidate: BriefItem = {
+          ...original,
+          headline_hindi: t.headlineHindi,
+          headline_hinglish: t.headlineHinglish,
+          summary_hindi: t.summaryHindi,
+          summary_hinglish: t.summaryHinglish,
+          needs_translation: false,
+        };
+        // Hindi must actually be Devanagari, not copied English.
+        if (!/[\u0900-\u097F]/.test(candidate.headline_hindi) || needsTranslation(candidate)) continue;
+        next[t.index as number] = candidate;
+        changed = true;
+      }
+      if (changed) return { items: next, changed };
+    } catch {
+      // retry below
+    }
+    const delay = AI_BACKOFF_MS[attempt];
+    if (delay === undefined) break;
+    await wait(delay);
+  }
+  return { items, changed: false };
 }
 
 /**

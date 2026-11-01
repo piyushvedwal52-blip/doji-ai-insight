@@ -39,6 +39,12 @@ const categories = [
   "Government Policies",
   "Economic News",
   "Other",
+  "Trading & Investing",
+  "Defence & Weapons",
+  "Environment & Climate",
+  "India Laws & Government",
+  "World Affairs & Geopolitics",
+  "Science & Discoveries",
 ] as const;
 
 const languages = ["Hindi", "English", "Hinglish"] as const;

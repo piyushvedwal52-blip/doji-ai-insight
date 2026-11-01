@@ -13,6 +13,12 @@ export const BRIEF_CATEGORIES = [
   "Government Policies",
   "Economic News",
   "Other",
+  "Trading & Investing",
+  "Defence & Weapons",
+  "Environment & Climate",
+  "India Laws & Government",
+  "World Affairs & Geopolitics",
+  "Science & Discoveries",
 ] as const;
 
 export type BriefCategory = (typeof BRIEF_CATEGORIES)[number];
@@ -58,6 +64,12 @@ const QUERIES: Record<BriefCategory, string> = {
   "Government Policies": "important government policy announcements today",
   "Economic News": "important economy and markets news today",
   Other: "other important world news today",
+  "Trading & Investing": "stock trading investing market news today",
+  "Defence & Weapons": "defence military weapons news today",
+  "Environment & Climate": "environment climate change news today",
+  "India Laws & Government": "India new laws Supreme Court parliament bills news today",
+  "World Affairs & Geopolitics": "geopolitics international relations diplomacy news today",
+  "Science & Discoveries": "science discoveries research breakthroughs news today",
 };
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

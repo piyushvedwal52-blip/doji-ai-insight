@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 const BodySchema = z.object({
-  categories: z.array(z.string().min(1)).min(1).max(12),
+  categories: z.array(z.string().min(1)).min(1).max(20),
 });
 
 export const Route = createFileRoute("/api/daily-brief")({

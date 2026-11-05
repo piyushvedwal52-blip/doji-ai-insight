@@ -25,9 +25,9 @@ function isSwitchable(status: number | undefined): boolean {
   return status === 408 || status === 409 || status === 429 || status >= 500;
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
@@ -87,19 +87,22 @@ export type AiTextRequest = {
   jsonMode?: boolean;
   /** Optional collector of which providers were tried (labels only, no keys). */
   trace?: AttemptTrace[];
+  /** Optional provider key order. Default: Gemini 1 -> Gemini 2 -> Groq 1 -> Groq 2. */
+  order?: AiKeyName[];
+  /** Optional per-provider timeout in ms. Default 30s. */
+  timeoutMs?: number;
 };
+
+export type AiKeyName = "GEMINI_API_KEY_1" | "GEMINI_API_KEY_2" | "GROQ_API_KEY_1" | "GROQ_API_KEY_2";
+const DEFAULT_AI_ORDER: AiKeyName[] = ["GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GROQ_API_KEY_1", "GROQ_API_KEY_2"];
 
 /** Gemini key 1 -> Gemini key 2 -> Groq key 1 -> Groq key 2 (fallback only). Returns text only. */
 export async function generateAiText(request: AiTextRequest): Promise<{ text: string }> {
   const attempts: Attempt[] = [];
-  const gemini1 = secret("GEMINI_API_KEY_1");
-  const gemini2 = secret("GEMINI_API_KEY_2");
-  const groq1 = secret("GROQ_API_KEY_1");
-  const groq2 = secret("GROQ_API_KEY_2");
-  if (gemini1) attempts.push({ provider: "gemini", keyName: "GEMINI_API_KEY_1", key: gemini1 });
-  if (gemini2) attempts.push({ provider: "gemini", keyName: "GEMINI_API_KEY_2", key: gemini2 });
-  if (groq1) attempts.push({ provider: "groq", keyName: "GROQ_API_KEY_1", key: groq1 });
-  if (groq2) attempts.push({ provider: "groq", keyName: "GROQ_API_KEY_2", key: groq2 });
+  for (const keyName of request.order ?? DEFAULT_AI_ORDER) {
+    const key = secret(keyName);
+    if (key) attempts.push({ provider: keyName.startsWith("GEMINI") ? "gemini" : "groq", keyName, key });
+  }
   if (attempts.length === 0) throw new ProviderUnavailableError();
 
   return runChain<{ text: string }>(attempts, async (attempt) => {
@@ -119,6 +122,7 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
               : {}),
           }),
         },
+        request.timeoutMs,
       );
       if (!response.ok) return { ok: false, status: response.status };
       const payload = (await response.json()) as {
@@ -143,7 +147,7 @@ export async function generateAiText(request: AiTextRequest): Promise<{ text: st
         ],
         ...(request.jsonMode ? { response_format: { type: "json_object" } } : {}),
       }),
-    });
+    }, request.timeoutMs);
     if (!response.ok) return { ok: false, status: response.status };
     const payload = (await response.json()) as {
       choices?: { message?: { content?: string } }[];

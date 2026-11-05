@@ -228,41 +228,59 @@ function DailyBrief() {
 
   const loadAll = useRef<() => void>(() => {});
   const attempted = useRef(new Set<string>());
-  const translating = useRef(false);
   const resultsRef = useRef<CategoryResult[]>([]);
   resultsRef.current = results;
+  const categoryRef = useRef<string>("All");
 
-  // Background, one category at a time; each category is attempted once per visit.
-  const translatePending = async () => {
-    if (translating.current) return;
-    translating.current = true;
-    await new Promise((resolve) => setTimeout(resolve, 0));
+  // Each category is attempted once per visit; English stays visible until it finishes.
+  const translateOne = async (target: string) => {
+    if (attempted.current.has(target)) return;
+    attempted.current.add(target);
     try {
-      for (;;) {
-        const target = resultsRef.current.find(
-          (entry) =>
-            entry.status === "ok" &&
-            !attempted.current.has(entry.category) &&
-            entry.items.some((item) => item.needs_translation),
-        );
-        if (!target) break;
-        attempted.current.add(target.category);
-        try {
-          const translated = await requestTranslation(target.category);
-          if (translated && translated.status === "ok") {
-            setResults((previous) => {
-              const next = previous.map((entry) => (entry.category === translated.category ? translated : entry));
-              resultsRef.current = next;
-              return next;
-            });
-          }
-        } catch {
-          // Keep showing English text silently.
-        }
+      const translated = await requestTranslation(target);
+      if (translated && translated.status === "ok") {
+        setResults((previous) => {
+          const next = previous.map((entry) => (entry.category === translated.category ? translated : entry));
+          resultsRef.current = next;
+          return next;
+        });
       }
-    } finally {
-      translating.current = false;
+    } catch {
+      // Keep showing English text silently.
     }
+  };
+
+  // Visible categories first, then the rest with a concurrency of 3.
+  const translatePending = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const flagged = resultsRef.current.filter(
+      (entry) =>
+        entry.status === "ok" &&
+        !attempted.current.has(entry.category) &&
+        entry.items.some((item) => item.needs_translation),
+    );
+    if (flagged.length === 0) return;
+    const active = categoryRef.current;
+    const priority: string[] =
+      active !== "All"
+        ? [active]
+        : [
+            ...new Set(
+              flagged
+                .flatMap((entry) => entry.items.map((item) => ({ category: entry.category, at: item.published_at })))
+                .sort((x, y) => new Date(y.at).getTime() - new Date(x.at).getTime())
+                .slice(0, 6)
+                .map((entry) => entry.category),
+            ),
+          ];
+    const queue = [
+      ...priority.filter((name) => flagged.some((entry) => entry.category === name)),
+      ...flagged.map((entry) => entry.category).filter((name) => !priority.includes(name)),
+    ];
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) await translateOne(next);
+    };
+    await Promise.all([worker(), worker(), worker()]);
   };
 
   const merge = (result: CategoryResult) =>
@@ -303,6 +321,10 @@ function DailyBrief() {
           if (!active) return;
           succeeded = true;
           merge(result);
+          // Pre-translate right after save, without waiting for a language switch.
+          if (result.status === "ok" && result.items.some((item) => item.needs_translation)) {
+            void translateOne(result.category);
+          }
         } catch {
           if (!active) return;
           merge({ category: target, status: "failed", message: FAILED_MESSAGE, items: [] });
@@ -379,7 +401,10 @@ function DailyBrief() {
               variant="ghost"
               role="tab"
               aria-selected={category === option}
-              onClick={() => setCategory(option)}
+              onClick={() => {
+                setCategory(option);
+                categoryRef.current = option;
+              }}
               className={cn(
                 "h-9 shrink-0 rounded-full border border-border px-4 text-xs font-bold text-muted-foreground",
                 category === option && "border-accent bg-accent text-primary",

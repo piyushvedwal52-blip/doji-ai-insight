@@ -307,6 +307,9 @@ function DailyBrief() {
       }
       if (!active) return;
       setResults(saved);
+      resultsRef.current = saved;
+      const savedLanguage = window.localStorage.getItem("doji-brief-language");
+      if (savedLanguage === "Hindi" || savedLanguage === "Hinglish") void translatePending();
 
       // Only categories missing (or previously failed) today hit the providers.
       const missing = ALL_CATEGORIES.filter(

@@ -243,7 +243,7 @@ type Translation = { index?: number; headlineHindi?: string; headlineHinglish?: 
 
 /**
  * One batched AI call translating ONLY existing English text of flagged items.
- * Uses the shared failover chain with the existing 2s/4s retries. Never throws;
+ * Groq-first failover, 6s per provider, no backoff sleeps. Never throws;
  * items that cannot be translated are returned unchanged (still flagged).
  */
 export async function translateFlaggedItems(items: BriefItem[]): Promise<{ items: BriefItem[]; changed: boolean }> {
@@ -259,9 +259,15 @@ Return JSON: {"items":[{"index":0,"headlineHindi":"","headlineHinglish":"","summ
 Items:
 ${flagged.map(({ item, index }) => JSON.stringify({ index, headline: item.headline_english, summary: item.summary_english })).join("\n")}`;
 
-  for (let attempt = 0; attempt <= AI_BACKOFF_MS.length; attempt += 1) {
     try {
-      const { text } = await generateAiText({ system, prompt, jsonMode: true });
+      const { text } = await generateAiText({
+        system,
+        prompt,
+        jsonMode: true,
+        // Translation only: fastest provider first, ~6s each, no backoff sleeps.
+        order: ["GROQ_API_KEY_1", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GROQ_API_KEY_2"],
+        timeoutMs: 6_000,
+      });
       const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
       const parsed = JSON.parse(cleaned) as { items?: Translation[] };
       const next = [...items];
@@ -285,12 +291,8 @@ ${flagged.map(({ item, index }) => JSON.stringify({ index, headline: item.headli
       }
       if (changed) return { items: next, changed };
     } catch {
-      // retry below
+      // All providers failed: give up silently, items stay flagged.
     }
-    const delay = AI_BACKOFF_MS[attempt];
-    if (delay === undefined) break;
-    await wait(delay);
-  }
   return { items, changed: false };
 }
 

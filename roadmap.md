@@ -1,0 +1,2 @@
+- [x] Add Daily Brief saves and persistent saved-state tracking using existing Brain storage.
+- [x] Verify English/Hindi content, deduplication, reload, deletion, new categories, and clean build.

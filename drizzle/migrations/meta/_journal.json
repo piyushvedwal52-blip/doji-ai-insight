@@ -43,6 +43,13 @@
       "when": 1791246125772,
       "tag": "0005_create_brain_memories",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794885150705,
+      "tag": "0006_brain_daily_brief_saves",
+      "breakpoints": true
     }
   ]
 }

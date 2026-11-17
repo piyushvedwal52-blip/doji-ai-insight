@@ -12,7 +12,7 @@ export type BrainMemory = {
   content: string;
   category: BrainCategory;
   status: "confirmed" | "suggested";
-  source: "manual" | "deep_research";
+  source: "manual" | "deep_research" | "daily_brief";
   research_session_id: string | null;
   pinned: boolean;
   created_at: string;
@@ -60,6 +60,23 @@ export async function updateMemory(owner: string, id: string, patch: { content?:
 export async function deleteMemory(owner: string, id: string) {
   const { error } = await supabaseAdmin.from("brain_memories").delete().eq("id", id).eq("owner_key", owner);
   return !error;
+}
+
+export async function savedNewsUrls(owner: string, urls: string[]) {
+  if (urls.length === 0) return [];
+  const { data, error } = await supabaseAdmin.from("brain_memories")
+    .select("source_url").eq("owner_key", owner).in("source_url", urls);
+  if (error) throw new Error("Could not load saved stories.");
+  return (data ?? []).flatMap((row) => row.source_url ? [row.source_url] : []);
+}
+
+export async function saveNewsMemory(owner: string, content: string, category: BrainCategory, sourceUrl: string) {
+  // The owner/link unique index handles repeat taps and concurrent saves atomically.
+  const { error } = await supabaseAdmin.from("brain_memories").insert({
+    owner_key: owner, content, category, source_url: sourceUrl,
+    status: "confirmed", source: "daily_brief", pinned: false,
+  });
+  return !error || error.code === "23505";
 }
 
 /** Only CONFIRMED memories are ever used as AI context. */

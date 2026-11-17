@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Brain, Check, Pencil, Pin, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { ConfirmDialog, formatShortDate } from "@/components/research-ui";
 import { addMemory, deleteBrainMemory, listBrain, updateBrainMemory } from "@/lib/brain.functions";
@@ -20,12 +21,13 @@ const CATEGORIES = ["Goals", "Projects", "Preferences", "Interests", "Business I
 type Category = (typeof CATEGORIES)[number];
 type Memory = {
   id: string; content: string; category: Category; status: "confirmed" | "suggested";
-  source: "manual" | "deep_research"; pinned: boolean; created_at: string;
+  source: "manual" | "deep_research" | "daily_brief"; pinned: boolean; created_at: string;
 };
 
 const OWNER_STORAGE = "doji-research-owner";
 
 function BrainPage() {
+  const queryClient = useQueryClient();
   const [owner, setOwner] = useState<string | null>(null);
   const [memories, setMemories] = useState<Memory[] | null>(null);
   const [filter, setFilter] = useState<Category | "All">("All");
@@ -87,7 +89,8 @@ function BrainPage() {
     if (!owner || !pendingDelete) return;
     setDeleting(true);
     try {
-      await remove({ data: { owner, id: pendingDelete.id } });
+      const result = await remove({ data: { owner, id: pendingDelete.id } });
+      if (result.ok) await queryClient.invalidateQueries({ queryKey: ["brain-news-saved"] });
       await refresh();
     } finally {
       setDeleting(false);
@@ -191,7 +194,7 @@ function Meta({ memory }: { memory: Memory }) {
   return (
     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <span className="rounded-full bg-accent px-2 py-0.5 font-bold text-primary">{memory.category}</span>
-      <span>{memory.source === "manual" ? "Manual" : "Deep Research"}</span>
+      <span>{memory.source === "manual" ? "Manual" : memory.source === "daily_brief" ? "Daily Brief" : "Deep Research"}</span>
       <span>· {formatShortDate(memory.created_at)}</span>
     </span>
   );

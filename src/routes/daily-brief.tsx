@@ -1,10 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CheckCircle2, ChevronDown, Ellipsis, Languages } from "lucide-react";
+import { Brain, CheckCircle2, ChevronDown, Ellipsis, Languages } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { GoogleGIcon, SafeRemoteImage } from "@/components/safe-remote-image";
 import { cn } from "@/lib/utils";
+import { listSavedNews, saveBriefToBrain } from "@/lib/brain.functions";
 
 type DailyBriefItem = {
   id: string;
@@ -148,7 +152,9 @@ function LanguageMenu({ language, onChange }: { language: Language; onChange: (l
   );
 }
 
-function NewsCard({ item, language }: { item: DailyBriefItem; language: Language }) {
+function NewsCard({ item, language, saved, saving, onSave }: {
+  item: DailyBriefItem; language: Language; saved: boolean; saving: boolean; onSave: () => void;
+}) {
   const copy = localized(item, language);
   const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(copy.headline)}&udm=50`;
   return (
@@ -165,6 +171,11 @@ function NewsCard({ item, language }: { item: DailyBriefItem; language: Language
         <a href={googleUrl} target="_blank" rel="noopener noreferrer" aria-label="Research this on Google" className="ml-auto shrink-0 rounded-full p-1 hover:bg-accent">
           <GoogleGIcon className="size-4" />
         </a>
+        <Button type="button" variant="ghost" size="icon" aria-label="Save to Brain" title="Save to Brain"
+          aria-pressed={saved} disabled={saving} onClick={onSave}
+          className={cn("size-6 shrink-0 rounded-full p-1", saved ? "text-primary" : "text-muted-foreground")}>
+          <Brain className={cn("size-4", saved && "fill-primary")} />
+        </Button>
       </div>
     </article>
   );
@@ -220,10 +231,57 @@ function DailyBrief() {
   const [retrying, setRetrying] = useState<string[]>([]);
   const [category, setCategory] = useState<(typeof categories)[number]>("All");
   const [language, setLanguage] = useState<Language>("English");
+  const [owner, setOwner] = useState<string | null>(null);
+  const [savingUrls, setSavingUrls] = useState(new Set<string>());
+  const savingRef = useRef(new Set<string>());
+  const queryClient = useQueryClient();
+  const listSaved = useServerFn(listSavedNews);
+  const saveNews = useServerFn(saveBriefToBrain);
+  const storyUrls = useMemo(() => [...new Set(results.flatMap((result) => result.items.map((item) => item.source_url)))].sort(), [results]);
+  const savedQueryKey = ["brain-news-saved", owner, storyUrls];
+  const { data: savedUrls = [] } = useQuery({
+    queryKey: savedQueryKey,
+    queryFn: async () => {
+      if (!owner) return [];
+      return (await listSaved({ data: { owner, urls: storyUrls } })).urls;
+    },
+    enabled: Boolean(owner) && storyUrls.length > 0,
+    staleTime: 0,
+    retry: false,
+  });
+
+  async function saveStory(item: DailyBriefItem) {
+    if (savedUrls.includes(item.source_url) || savingRef.current.has(item.source_url)) return;
+    if (!owner) { toast.error("Couldn't save. Try again."); return; }
+    savingRef.current.add(item.source_url);
+    setSavingUrls(new Set(savingRef.current));
+    try {
+      const copy = localized(item, language);
+      const result = await saveNews({ data: {
+        owner, sourceUrl: item.source_url, sourceName: item.source_name, newsCategory: item.category,
+        headline: copy.headline, summary: copy.summary,
+      } });
+      if (!result.ok) throw new Error("save failed");
+      queryClient.setQueriesData<string[]>({ queryKey: ["brain-news-saved", owner] },
+        (previous) => [...new Set([...(previous ?? []), item.source_url])]);
+      toast.success("Saved to Brain");
+    } catch {
+      toast.error("Couldn't save. Try again.");
+    } finally {
+      savingRef.current.delete(item.source_url);
+      setSavingUrls(new Set(savingRef.current));
+    }
+  }
 
   useEffect(() => {
     const saved = window.localStorage.getItem("doji-brief-language");
     if (languages.includes(saved as Language)) setLanguage(saved as Language);
+    let key = window.localStorage.getItem("doji-research-owner");
+    if (!key) {
+      key = crypto.randomUUID();
+      window.localStorage.setItem("doji-research-owner", key);
+    }
+    setOwner(key);
   }, []);
 
   const loadAll = useRef<() => void>(() => {});
@@ -434,7 +492,8 @@ function DailyBrief() {
               <div className="h-px flex-1 bg-border" />
             </div>
             <div className="grid gap-4 xl:grid-cols-2">
-              {dateItems.map((item, index) => <NewsCard key={`${item.id}::${index}`} item={item} language={language} />)}
+              {dateItems.map((item, index) => <NewsCard key={`${item.id}::${index}`} item={item} language={language}
+                saved={savedUrls.includes(item.source_url)} saving={savingUrls.has(item.source_url)} onSave={() => void saveStory(item)} />)}
             </div>
           </section>
         ))}

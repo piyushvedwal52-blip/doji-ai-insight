@@ -25,6 +25,7 @@ export type Database = {
           pinned: boolean
           research_session_id: string | null
           source: string
+          source_url: string | null
           status: string
           updated_at: string
         }
@@ -38,6 +39,7 @@ export type Database = {
           pinned?: boolean
           research_session_id?: string | null
           source?: string
+          source_url?: string | null
           status?: string
           updated_at?: string
         }
@@ -51,6 +53,7 @@ export type Database = {
           pinned?: boolean
           research_session_id?: string | null
           source?: string
+          source_url?: string | null
           status?: string
           updated_at?: string
         }

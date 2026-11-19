@@ -11,3 +11,4 @@
 
 - Keep remote editorial images optional and failure-isolated through the shared safe image renderer, because media must never block or break content flows. Its slow-load guard may only drop an image that never finished loading — an image that already rendered must stay visible, so cancel the guard as soon as the load succeeds.
 - Daily Brief saves use the existing owner-scoped Brain server functions and an owner/link unique index; shared saved-link queries are invalidated after Brain deletion so cards cannot retain stale saved state.
+- The shared Tavily adapter accepts optional domain allowlists so category-specific source restrictions remain isolated to their search calls.

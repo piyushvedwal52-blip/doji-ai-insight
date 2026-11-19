@@ -185,7 +185,14 @@ function safeImageUrl(value: unknown): string | undefined {
  */
 export async function searchWeb(
   query: string,
-  options: { websiteMode: boolean; topic?: "general" | "news"; days?: number; maxResults?: number; trace?: AttemptTrace[] },
+  options: {
+    websiteMode: boolean;
+    topic?: "general" | "news";
+    days?: number;
+    maxResults?: number;
+    includeDomains?: string[];
+    trace?: AttemptTrace[];
+  },
 ): Promise<{ results: TavilyResult[]; usage?: TavilyUsage }> {
   if (!options.websiteMode) return { results: [] };
 
@@ -206,6 +213,7 @@ export async function searchWeb(
         include_images: true,
         include_usage: true,
         max_results: options.maxResults ?? 8,
+        ...(options.includeDomains?.length ? { include_domains: options.includeDomains } : {}),
         ...(options.topic ? { topic: options.topic } : {}),
         ...(options.days !== undefined ? { days: options.days } : {}),
       }),

@@ -1,2 +1,3 @@
-- [x] Add Daily Brief saves and persistent saved-state tracking using existing Brain storage.
-- [x] Verify English/Hindi content, deduplication, reload, deletion, new categories, and clean build.
+- [x] Focus Trading & Investing searches on India with the requested finance domains and summary filter.
+- [x] Clear only today's Trading & Investing cache row and preserve other category rows.
+- [x] Verify the focused refresh, regression test, and production build.

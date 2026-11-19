@@ -78,13 +78,37 @@ const QUERIES: Record<BriefCategory, string> = {
   "Government Policies": "important government policy announcements today",
   "Economic News": "important economy and markets news today",
   Other: "other important world news today",
-  "Trading & Investing": "stock trading investing market news today",
+  "Trading & Investing": "India stock market Sensex Nifty trading investing crypto bonds news today",
   "Defence & Weapons": "defence military weapons news today",
   "Environment & Climate": "environment climate change news today",
   "India Laws & Government": "India new laws Supreme Court parliament bills news today",
   "World Affairs & Geopolitics": "geopolitics international relations diplomacy news today",
   "Science & Discoveries": "science discoveries research breakthroughs news today",
 };
+
+export const TRADING_INVESTING_DOMAINS = [
+  "economictimes.indiatimes.com",
+  "moneycontrol.com",
+  "livemint.com",
+  "business-standard.com",
+  "financialexpress.com",
+  "ndtvprofit.com",
+  "cnbctv18.com",
+] as const;
+
+export function getBriefSearchConfig(category: BriefCategory): {
+  query: string;
+  includeDomains?: string[];
+} {
+  return category === "Trading & Investing"
+    ? { query: QUERIES[category], includeDomains: [...TRADING_INVESTING_DOMAINS] }
+    : { query: QUERIES[category] };
+}
+
+export function getCategorySummaryRule(category: BriefCategory): string | undefined {
+  if (category !== "Trading & Investing") return undefined;
+  return "Keep only India-relevant market news about the stock market, trading, investing, mutual funds, crypto, bonds, or RBI/rate decisions that move markets. Drop unrelated stories.";
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -120,6 +144,7 @@ function publishedAt(result: TavilyResult | undefined, fallback: string): string
 /** One Tavily search with exponential backoff. Empty results are NOT a failure. */
 async function searchWithRetry(
   query: string,
+  includeDomains?: string[],
 ): Promise<{ ok: true; results: TavilyResult[] } | { ok: false }> {
   for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt += 1) {
     try {
@@ -128,6 +153,7 @@ async function searchWithRetry(
         topic: "news",
         days: RECENT_DAYS,
         maxResults: MAX_SEARCH_RESULTS,
+        ...(includeDomains ? { includeDomains } : {}),
       });
       return { ok: true, results };
     } catch {
@@ -163,6 +189,7 @@ async function summarise(
   const prompt = `Category: ${category}
 
 From the search results below, produce up to ${MAX_ITEMS_PER_CATEGORY} distinct news items. Use ONLY these results. Keep each summary to 2-3 sentences. Translate faithfully without adding facts.
+${getCategorySummaryRule(category) ? `\n\nCategory-specific filter: ${getCategorySummaryRule(category)}` : ""}
 
 Return JSON: {"items":[{"headlineEnglish":"","headlineHindi":"","headlineHinglish":"","summaryEnglish":"","summaryHindi":"","summaryHinglish":"","sourceUrl":"<exact url from the result you used>"}]}
 
@@ -311,7 +338,8 @@ export async function buildDailyBrief(categories: BriefCategory[]): Promise<Brie
     if (index > 0) await wait(QUEUE_DELAY_MS);
 
     console.log(`[daily-brief] searching ${category} (${index + 1}/${queue.length})`);
-    const search = await searchWithRetry(QUERIES[category]);
+    const searchConfig = getBriefSearchConfig(category);
+    const search = await searchWithRetry(searchConfig.query, searchConfig.includeDomains);
 
     if (!search.ok) {
       output.push({ category, status: "failed", message: FAILED, items: [] });

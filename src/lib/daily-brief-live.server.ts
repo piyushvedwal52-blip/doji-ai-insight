@@ -110,6 +110,13 @@ export function getCategorySummaryRule(category: BriefCategory): string | undefi
   return "Keep only India-relevant market news about the stock market, trading, investing, mutual funds, crypto, bonds, or RBI/rate decisions that move markets. Drop unrelated stories.";
 }
 
+export function isTradingInvestingResultRelevant(result: Pick<TavilyResult, "title" | "content">): boolean {
+  const text = `${result.title} ${result.content}`;
+  const indiaContext = /\b(india|indian|sensex|nifty|nse|bse|rupee|inr|rbi|mumbai|dalal street)\b/i.test(text);
+  const marketContext = /\b(stock|share|equity|market|trading|invest(?:ment|ing|or|ors)?|mutual funds?|crypto(?:currency)?|bitcoin|ethereum|bonds?|yields?|interest rates?|repo|rate cuts?|rate hikes?)\b/i.test(text);
+  return indiaContext && marketContext;
+}
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function sourceName(url: string): string {
@@ -347,7 +354,10 @@ export async function buildDailyBrief(categories: BriefCategory[]): Promise<Brie
     }
 
     // Drop stories already used by an earlier category.
-    const fresh = search.results.filter((result) => {
+    const categoryResults = category === "Trading & Investing"
+      ? search.results.filter(isTradingInvestingResultRelevant)
+      : search.results;
+    const fresh = categoryResults.filter((result) => {
       const urlKey = normalizeUrl(result.url);
       const titleKey = normalizeTitle(result.title);
       if (seenUrls.has(urlKey) || (titleKey && seenTitles.has(titleKey))) return false;

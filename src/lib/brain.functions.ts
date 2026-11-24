@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { newsMemoryCategory, newsMemoryContent } from "./brain-news";
+import { ownerKeySchema } from "./brain-preservation";
 
-const owner = z.string().min(16).max(64).regex(/^[a-zA-Z0-9-]+$/);
+const owner = ownerKeySchema;
 const id = z.string().uuid();
 const category = z.enum(["Goals", "Projects", "Preferences", "Interests", "Business Ideas", "Investments"]);
 
@@ -32,14 +33,14 @@ export const saveBriefToBrain = createServerFn({ method: "POST" })
   });
 
 export const listBrain = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ owner }).parse(d))
+  .inputValidator((d: unknown) => z.object({ owner, trash: z.boolean().optional() }).parse(d))
   .handler(async ({ data }) => {
     const store = await import("./brain-store.server");
     try {
-      await store.analyzeIdleSessions(data.owner).catch(() => undefined);
-      return { memories: await store.listMemories(data.owner) };
+      if (!data.trash) await store.analyzeIdleSessions(data.owner).catch(() => undefined);
+      return { memories: await store.listMemories(data.owner, data.trash) };
     } catch {
-      return { memories: [] };
+      throw new Error("Could not load Brain. Please try again.");
     }
   });
 
@@ -71,6 +72,41 @@ export const deleteBrainMemory = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const store = await import("./brain-store.server");
     return { ok: await store.deleteMemory(data.owner, data.id) };
+  });
+
+export const restoreBrainMemory = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ owner, id }).parse(d))
+  .handler(async ({ data }) => {
+    const store = await import("./brain-store.server");
+    return { ok: await store.restoreMemory(data.owner, data.id) };
+  });
+
+export const deleteBrainMemoryForever = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ owner, id }).parse(d))
+  .handler(async ({ data }) => {
+    const store = await import("./brain-store.server");
+    return { ok: await store.permanentlyDeleteMemory(data.owner, data.id) };
+  });
+
+export const dismissBrainSuggestion = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ owner, id }).parse(d))
+  .handler(async ({ data }) => {
+    const store = await import("./brain-store.server");
+    return { ok: await store.permanentlyDeleteMemory(data.owner, data.id, true) };
+  });
+
+export const checkBrainBackupKey = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ owner }).parse(d))
+  .handler(async ({ data }) => {
+    const store = await import("./brain-store.server");
+    return store.previewOwnerKey(data.owner);
+  });
+
+export const exportBrainBackup = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ owner }).parse(d))
+  .handler(async ({ data }) => {
+    const store = await import("./brain-store.server");
+    return { memories: await store.exportMemories(data.owner) };
   });
 
 /** Called when the user leaves a research session (= session finished). */

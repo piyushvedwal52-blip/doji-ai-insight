@@ -1,3 +1,3 @@
-- [x] Focus Trading & Investing searches on India with the requested finance domains and summary filter.
-- [x] Clear only today's Trading & Investing cache row and preserve other category rows.
-- [x] Verify the focused refresh, regression test, and production build.
+- [ ] Add permanent Brain preservation guards, soft deletion, Trash and restore-aware news saving.
+- [ ] Add Undo, owner-key backup/restore and complete JSON download.
+- [ ] Verify preservation, existing features, downloads and app diagnostics.

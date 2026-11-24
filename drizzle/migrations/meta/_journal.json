@@ -50,6 +50,13 @@
       "when": 1794885150705,
       "tag": "0006_brain_daily_brief_saves",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795485890941,
+      "tag": "0007_protect_brain_memories",
+      "breakpoints": true
     }
   ]
 }

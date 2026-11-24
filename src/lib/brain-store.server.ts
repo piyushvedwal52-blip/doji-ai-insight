@@ -3,6 +3,7 @@
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { generateAiText } from "./provider-router.server";
+import { BRAIN_LIST_LIMIT } from "./brain-preservation";
 
 export const BRAIN_CATEGORIES = ["Goals", "Projects", "Preferences", "Interests", "Business Ideas", "Investments"] as const;
 export type BrainCategory = (typeof BRAIN_CATEGORIES)[number];
@@ -17,20 +18,45 @@ export type BrainMemory = {
   pinned: boolean;
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
+  source_url: string | null;
 };
 
-const COLS = "id, content, category, status, source, research_session_id, pinned, created_at, updated_at";
+const COLS = "id, content, category, status, source, research_session_id, pinned, created_at, updated_at, deleted_at, source_url";
 
-export async function listMemories(owner: string): Promise<BrainMemory[]> {
-  const { data, error } = await supabaseAdmin
-    .from("brain_memories")
-    .select(COLS)
-    .eq("owner_key", owner)
-    .order("pinned", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(300);
-  if (error) throw new Error("Could not load Brain.");
-  return (data ?? []) as BrainMemory[];
+export async function listMemories(owner: string, trash = false): Promise<BrainMemory[]> {
+  const rows: BrainMemory[] = [];
+  for (let offset = 0; offset < BRAIN_LIST_LIMIT; offset += 500) {
+    let query = supabaseAdmin.from("brain_memories").select(COLS).eq("owner_key", owner);
+    query = trash ? query.not("deleted_at", "is", null) : query.is("deleted_at", null);
+    const { data, error } = await query.order("pinned", { ascending: false })
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(offset, offset + 499);
+    if (error) throw new Error("Could not load Brain.");
+    rows.push(...(data ?? []) as BrainMemory[]);
+    if ((data?.length ?? 0) < 500) break;
+  }
+  return rows;
+}
+
+export async function exportMemories(owner: string) {
+  const rows: BrainMemory[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabaseAdmin.from("brain_memories").select(COLS)
+      .eq("owner_key", owner).order("id").range(offset, offset + 499);
+    if (error) throw new Error("Could not prepare backup.");
+    rows.push(...(data ?? []) as BrainMemory[]);
+    if ((data?.length ?? 0) < 500) return rows;
+  }
+}
+
+export async function previewOwnerKey(owner: string) {
+  const memories = await supabaseAdmin.from("brain_memories").select("id", { count: "exact", head: true }).eq("owner_key", owner);
+  const sessions = await supabaseAdmin.from("research_sessions").select("id", { count: "exact", head: true }).eq("owner_key", owner);
+  if (memories.error || sessions.error) throw new Error("Could not check this key. Try again.");
+  const counts = { memories: memories.count ?? 0, researchSessions: sessions.count ?? 0 };
+  if (counts.memories + counts.researchSessions === 0) throw new Error("Unknown key. No Brain memories or research sessions were found.");
+  return counts;
 }
 
 export async function createMemory(
@@ -53,19 +79,35 @@ export async function updateMemory(owner: string, id: string, patch: { content?:
     .from("brain_memories")
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("owner_key", owner);
+    .eq("owner_key", owner).is("deleted_at", null).select("id");
   return !error;
 }
 
 export async function deleteMemory(owner: string, id: string) {
-  const { error } = await supabaseAdmin.from("brain_memories").delete().eq("id", id).eq("owner_key", owner);
-  return !error;
+  const { data, error } = await supabaseAdmin.from("brain_memories")
+    .update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", id).eq("owner_key", owner).is("deleted_at", null).select("id");
+  return !error && !!data?.length;
+}
+
+export async function restoreMemory(owner: string, id: string) {
+  const { data, error } = await supabaseAdmin.from("brain_memories")
+    .update({ deleted_at: null, updated_at: new Date().toISOString() })
+    .eq("id", id).eq("owner_key", owner).not("deleted_at", "is", null).select("id");
+  return !error && !!data?.length;
+}
+
+export async function permanentlyDeleteMemory(owner: string, id: string, suggested = false) {
+  let query = supabaseAdmin.from("brain_memories").delete().eq("id", id).eq("owner_key", owner);
+  query = suggested ? query.eq("status", "suggested").is("deleted_at", null) : query.not("deleted_at", "is", null);
+  const { data, error } = await query.select("id");
+  return !error && !!data?.length;
 }
 
 export async function savedNewsUrls(owner: string, urls: string[]) {
   if (urls.length === 0) return [];
   const { data, error } = await supabaseAdmin.from("brain_memories")
-    .select("source_url").eq("owner_key", owner).in("source_url", urls);
+    .select("source_url").eq("owner_key", owner).is("deleted_at", null).in("source_url", urls);
   if (error) throw new Error("Could not load saved stories.");
   return (data ?? []).flatMap((row) => row.source_url ? [row.source_url] : []);
 }
@@ -76,7 +118,13 @@ export async function saveNewsMemory(owner: string, content: string, category: B
     owner_key: owner, content, category, source_url: sourceUrl,
     status: "confirmed", source: "daily_brief", pinned: false,
   });
-  return !error || error.code === "23505";
+  if (!error) return true;
+  if (error.code !== "23505") return false;
+  // Preserve the original content, category, pin and creation date on re-save.
+  const restored = await supabaseAdmin.from("brain_memories")
+    .update({ deleted_at: null, updated_at: new Date().toISOString() })
+    .eq("owner_key", owner).eq("source_url", sourceUrl).not("deleted_at", "is", null);
+  return !restored.error;
 }
 
 /** Only CONFIRMED memories are ever used as AI context. */
@@ -85,6 +133,7 @@ export async function confirmedContext(owner: string): Promise<string> {
     .from("brain_memories")
     .select("content, category")
     .eq("owner_key", owner)
+    .is("deleted_at", null)
     .eq("status", "confirmed")
     .order("pinned", { ascending: false })
     .order("updated_at", { ascending: false })

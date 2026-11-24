@@ -19,6 +19,7 @@ export type Database = {
           category: string
           content: string
           created_at: string
+          deleted_at: string | null
           id: string
           legacy_note_id: string | null
           owner_key: string
@@ -33,6 +34,7 @@ export type Database = {
           category: string
           content: string
           created_at?: string
+          deleted_at?: string | null
           id?: string
           legacy_note_id?: string | null
           owner_key: string
@@ -47,6 +49,7 @@ export type Database = {
           category?: string
           content?: string
           created_at?: string
+          deleted_at?: string | null
           id?: string
           legacy_note_id?: string | null
           owner_key?: string

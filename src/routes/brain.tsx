@@ -1,12 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Brain, Check, Pencil, Pin, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Brain, Check, Pencil, Pin, Plus, Sparkles, Trash2, X, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { ConfirmDialog, formatShortDate } from "@/components/research-ui";
-import { addMemory, deleteBrainMemory, listBrain, updateBrainMemory } from "@/lib/brain.functions";
+import { addMemory, deleteBrainMemory, listBrain, updateBrainMemory, restoreBrainMemory, deleteBrainMemoryForever, dismissBrainSuggestion } from "@/lib/brain.functions";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { BrainBackup } from "@/components/brain-backup";
 
 export const Route = createFileRoute("/brain")({
   head: () => ({ meta: [
@@ -21,7 +24,7 @@ const CATEGORIES = ["Goals", "Projects", "Preferences", "Interests", "Business I
 type Category = (typeof CATEGORIES)[number];
 type Memory = {
   id: string; content: string; category: Category; status: "confirmed" | "suggested";
-  source: "manual" | "deep_research" | "daily_brief"; pinned: boolean; created_at: string;
+  source: "manual" | "deep_research" | "daily_brief"; pinned: boolean; created_at: string; deleted_at: string | null;
 };
 
 const OWNER_STORAGE = "doji-research-owner";
@@ -35,11 +38,18 @@ function BrainPage() {
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Memory | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [trash, setTrash] = useState<Memory[]>([]);
+  const [view, setView] = useState<"memories" | "trash">("memories");
+  const [loadError, setLoadError] = useState(false);
+  const [revision, setRevision] = useState(0);
 
   const list = useServerFn(listBrain);
   const add = useServerFn(addMemory);
   const update = useServerFn(updateBrainMemory);
   const remove = useServerFn(deleteBrainMemory);
+  const restore = useServerFn(restoreBrainMemory);
+  const removeForever = useServerFn(deleteBrainMemoryForever);
+  const dismissSuggestion = useServerFn(dismissBrainSuggestion);
 
   useEffect(() => {
     let key = localStorage.getItem(OWNER_STORAGE);
@@ -52,8 +62,14 @@ function BrainPage() {
 
   const refresh = useCallback(async () => {
     if (!owner) return;
-    const r = await list({ data: { owner } }).catch(() => ({ memories: [] }));
-    setMemories(r.memories as Memory[]);
+    try {
+      const r = await list({ data: { owner } });
+      const t = await list({ data: { owner, trash: true } });
+      setMemories(r.memories as Memory[]);
+      setTrash(t.memories as Memory[]);
+      setLoadError(false);
+      setRevision((n) => n + 1);
+    } catch { setLoadError(true); }
   }, [owner, list]);
 
   useEffect(() => {
@@ -64,35 +80,57 @@ function BrainPage() {
     if (!owner || !form || !form.content.trim()) return;
     setSaving(true);
     try {
-      if (form.id) await update({ data: { owner, id: form.id, content: form.content.trim(), category: form.category } });
-      else await add({ data: { owner, content: form.content.trim(), category: form.category } });
+      const result = form.id ? await update({ data: { owner, id: form.id, content: form.content.trim(), category: form.category } })
+        : await add({ data: { owner, content: form.content.trim(), category: form.category } });
+      if (!result.ok) throw new Error("Could not save memory.");
       setForm(null);
       await refresh();
-    } finally {
+    } catch { toast.error("Could not save memory. Please try again."); } finally {
       setSaving(false);
     }
   }
 
   async function act(memory: Memory, patch: { pinned?: boolean; accept?: boolean }) {
     if (!owner) return;
-    await update({ data: { owner, id: memory.id, ...patch } });
-    await refresh();
+    try {
+      const result = await update({ data: { owner, id: memory.id, ...patch } });
+      if (!result.ok) throw new Error("Update failed");
+      await refresh();
+    } catch { toast.error("Could not update memory."); }
   }
 
   async function dismiss(memory: Memory) {
     if (!owner) return;
-    await remove({ data: { owner, id: memory.id } });
-    await refresh();
+    try {
+      const result = await dismissSuggestion({ data: { owner, id: memory.id } });
+      if (!result.ok) throw new Error("Dismiss failed");
+      await refresh();
+    } catch { toast.error("Could not dismiss suggestion."); }
+  }
+
+  async function restoreItem(memory: Memory) {
+    if (!owner) return;
+    try {
+      const result = await restore({ data: { owner, id: memory.id } });
+      if (!result.ok) throw new Error("Restore failed");
+      await queryClient.invalidateQueries({ queryKey: ["brain-news-saved"] });
+      await refresh();
+      toast.success("Memory restored");
+    } catch { toast.error("Could not restore memory."); }
   }
 
   async function confirmDelete() {
     if (!owner || !pendingDelete) return;
     setDeleting(true);
     try {
-      const result = await remove({ data: { owner, id: pendingDelete.id } });
-      if (result.ok) await queryClient.invalidateQueries({ queryKey: ["brain-news-saved"] });
+      const memory = pendingDelete;
+      const result = memory.deleted_at ? await removeForever({ data: { owner, id: memory.id } }) : await remove({ data: { owner, id: memory.id } });
+      if (!result.ok) throw new Error("Delete failed");
+      await queryClient.invalidateQueries({ queryKey: ["brain-news-saved"] });
       await refresh();
-    } finally {
+      if (memory.deleted_at) toast.success("Memory deleted forever");
+      else toast.success("Moved to Trash", { action: { label: "Undo", onClick: () => { void restoreItem(memory); } } });
+    } catch { toast.error("Could not delete memory."); } finally {
       setDeleting(false);
       setPendingDelete(null);
     }
@@ -110,12 +148,18 @@ function BrainPage() {
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">Your long-term memory of goals, ideas and preferences.</p>
         </div>
-        <button type="button" onClick={() => setForm({ content: "", category: "Goals" })} className="inline-flex items-center gap-1.5 self-start rounded-md bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground">
+        <Button type="button" onClick={() => setForm({ content: "", category: "Goals" })} className="inline-flex items-center gap-1.5 self-start rounded-md bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground">
           <Plus className="size-4" /> Add Memory
-        </button>
+        </Button>
       </header>
 
-      {suggested.length > 0 && (
+      <div className="mt-5 flex gap-2">
+        <Button size="sm" variant={view === "memories" ? "default" : "outline"} onClick={() => setView("memories")}>Memories</Button>
+        <Button size="sm" variant={view === "trash" ? "default" : "outline"} onClick={() => setView("trash")}><Trash2 /> Trash{trash.length ? ` (${trash.length})` : ""}</Button>
+      </div>
+      {loadError && <div role="alert" className="mt-4 flex items-center gap-3 text-sm text-muted-foreground">Could not load Brain.<Button size="sm" variant="outline" onClick={() => { void refresh(); }}>Retry</Button></div>}
+
+      {view === "memories" && suggested.length > 0 && (
         <section className="mt-7 rounded-lg border border-primary/40 bg-accent p-4 shadow-card">
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-foreground"><Sparkles className="size-4 text-primary" /> Suggested</h2>
           <p className="mt-1 text-xs text-muted-foreground">Found in your Deep Research. Not used until you accept.</p>
@@ -136,7 +180,7 @@ function BrainPage() {
         </section>
       )}
 
-      <section className="mt-7">
+      {view === "memories" && <section className="mt-7">
         <h2 className="text-sm font-extrabold text-foreground">Confirmed</h2>
         <div className="mt-3 flex flex-wrap gap-2">
           {(["All", ...CATEGORIES] as const).map((c) => (
@@ -168,7 +212,21 @@ function BrainPage() {
             ))}
           </ul>
         )}
-      </section>
+      </section>}
+
+      {view === "trash" && <section className="mt-7">
+        <h2 className="text-sm font-extrabold text-foreground">Trash</h2>
+        {trash.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Trash is empty.</p> : <ul className="mt-4 space-y-2">
+          {trash.map((m) => <li key={m.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-3 shadow-card sm:flex-row">
+            <div className="min-w-0 flex-1"><p className="whitespace-pre-line break-words text-sm text-foreground">{m.content}</p><div className="mt-2"><Meta memory={m} /></div></div>
+            <div className="flex shrink-0 gap-2">
+              <Button size="sm" variant="outline" onClick={() => { void restoreItem(m); }}><RotateCcw /> Restore</Button>
+              <Button size="sm" variant="outline" onClick={() => setPendingDelete(m)}><Trash2 /> Delete forever</Button>
+            </div>
+          </li>)}
+        </ul>}
+      </section>}
+      <BrainBackup owner={owner} revision={revision} />
 
       {form && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-4" role="dialog" aria-modal="true">
@@ -185,7 +243,7 @@ function BrainPage() {
           </div>
         </div>
       )}
-      {pendingDelete && <ConfirmDialog title="Delete this memory?" busy={deleting} onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />}
+      {pendingDelete && <ConfirmDialog title={pendingDelete.deleted_at ? "Delete forever? This cannot be undone" : "Delete this memory?"} busy={deleting} onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />}
     </div>
   );
 }

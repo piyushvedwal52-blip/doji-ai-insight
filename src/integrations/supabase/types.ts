@@ -29,7 +29,9 @@ export type Database = {
           source_url: string | null
           status: string
           updated_at: string
+          user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           category: string
           content: string
@@ -44,6 +46,7 @@ export type Database = {
           source_url?: string | null
           status?: string
           updated_at?: string
+          user_id?: string | null
         }
         Update: {
           category?: string
@@ -59,6 +62,7 @@ export type Database = {
           source_url?: string | null
           status?: string
           updated_at?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -80,6 +84,7 @@ export type Database = {
           research_session_id: string | null
           source: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -114,15 +119,16 @@ export type Database = {
           category: string
           created_at: string
           id: string
-          items: Json
+          items: NonNullable<Json>
           status: string
         }
+        ComputedFields: never
         Insert: {
           brief_date: string
           category: string
           created_at?: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           status: string
         }
         Update: {
@@ -130,7 +136,7 @@ export type Database = {
           category?: string
           created_at?: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           status?: string
         }
         Relationships: []
@@ -153,6 +159,7 @@ export type Database = {
           verification_notes: string
           verified: boolean
         }
+        ComputedFields: never
         Insert: {
           category: string
           created_at?: string
@@ -196,6 +203,7 @@ export type Database = {
           last_error_at: string | null
           last_success_at: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           last_attempt_date?: string | null
@@ -228,7 +236,7 @@ export type Database = {
           id: string
           ipo_type: string
           issue_size: string | null
-          key_risks: Json
+          key_risks: NonNullable<Json>
           last_synced_at: string
           listing_date: string | null
           logo_url: string | null
@@ -250,8 +258,9 @@ export type Database = {
           symbol: string
           total_shares: string | null
           updated_at: string
-          use_of_funds: Json
+          use_of_funds: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           amount_raised?: string | null
           close_date?: string | null
@@ -269,7 +278,7 @@ export type Database = {
           id?: string
           ipo_type: string
           issue_size?: string | null
-          key_risks?: Json
+          key_risks?: NonNullable<Json>
           last_synced_at?: string
           listing_date?: string | null
           logo_url?: string | null
@@ -291,7 +300,7 @@ export type Database = {
           symbol: string
           total_shares?: string | null
           updated_at?: string
-          use_of_funds?: Json
+          use_of_funds?: NonNullable<Json>
         }
         Update: {
           amount_raised?: string | null
@@ -310,7 +319,7 @@ export type Database = {
           id?: string
           ipo_type?: string
           issue_size?: string | null
-          key_risks?: Json
+          key_risks?: NonNullable<Json>
           last_synced_at?: string
           listing_date?: string | null
           logo_url?: string | null
@@ -332,7 +341,7 @@ export type Database = {
           symbol?: string
           total_shares?: string | null
           updated_at?: string
-          use_of_funds?: Json
+          use_of_funds?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -340,16 +349,20 @@ export type Database = {
         Row: {
           count: number
           owner_key: string
+          user_id: string | null
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           owner_key: string
+          user_id?: string | null
           window_start: string
         }
         Update: {
           count?: number
           owner_key?: string
+          user_id?: string | null
           window_start?: string
         }
         Relationships: []
@@ -359,37 +372,41 @@ export type Database = {
           brain_analyzed_count: number
           created_at: string
           id: string
-          key_findings: Json
-          messages: Json
+          key_findings: NonNullable<Json>
+          messages: NonNullable<Json>
           owner_key: string
           pinned: boolean
-          sources_used: Json
+          sources_used: NonNullable<Json>
           title: string
           updated_at: string
+          user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           brain_analyzed_count?: number
           created_at?: string
           id?: string
-          key_findings?: Json
-          messages?: Json
+          key_findings?: NonNullable<Json>
+          messages?: NonNullable<Json>
           owner_key: string
           pinned?: boolean
-          sources_used?: Json
+          sources_used?: NonNullable<Json>
           title: string
           updated_at?: string
+          user_id?: string | null
         }
         Update: {
           brain_analyzed_count?: number
           created_at?: string
           id?: string
-          key_findings?: Json
-          messages?: Json
+          key_findings?: NonNullable<Json>
+          messages?: NonNullable<Json>
           owner_key?: string
           pinned?: boolean
-          sources_used?: Json
+          sources_used?: NonNullable<Json>
           title?: string
           updated_at?: string
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -398,7 +415,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      claim_owner_key_import: { Args: { p_owner_key: string }; Returns: Json }
+      preview_owner_key_import: { Args: { p_owner_key: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

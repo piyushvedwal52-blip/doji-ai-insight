@@ -57,6 +57,13 @@
       "when": 1795485890941,
       "tag": "0007_protect_brain_memories",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797862030819,
+      "tag": "0008_add_user_accounts_and_secure_import",
+      "breakpoints": true
     }
   ]
 }

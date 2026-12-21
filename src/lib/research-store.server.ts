@@ -1,7 +1,10 @@
-// Server-only persistence for Deep Research sessions. Every query is scoped
-// to the caller's owner key.
+// Server-only persistence for Deep Research. The authenticated client enforces
+// RLS and every query is scoped to the verified user id.
 
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+
+type UserClient = SupabaseClient<Database>;
 
 export type ResearchSource = "daily_brief" | "ipo" | "brain" | "past_research";
 
@@ -26,11 +29,10 @@ export type WebSource = { title: string; url: string; domain: string; image_url?
 export type FailoverStep = { label: string; status: "Success" | "Failed" };
 export type ResearchFailover = { tavily: FailoverStep[]; ai: FailoverStep[] };
 
-export async function saveBrainNote(owner: string, input: { content: string; note?: string | undefined; sessionId?: string | undefined }) {
-  // Writes into the single Brain table (brain_memories) as a confirmed memory.
+export async function saveBrainNote(client: UserClient, userId: string, input: { content: string; note?: string | undefined; sessionId?: string | undefined }) {
   const { createMemory } = await import("./brain-store.server");
   const content = input.note ? `${input.content}\n\nNote: ${input.note}` : input.content;
-  return createMemory(owner, { content, category: "Interests", status: "confirmed", source: "deep_research", sessionId: input.sessionId ?? null });
+  return createMemory(client, userId, { content, category: "Interests", status: "confirmed", source: "deep_research", sessionId: input.sessionId ?? null });
 }
 
 export type ResearchSession = {
@@ -59,32 +61,32 @@ function toSession(row: Record<string, unknown>): ResearchSession {
   };
 }
 
-export async function listSessions(owner: string): Promise<ResearchSummary[]> {
-  const { data, error } = await supabaseAdmin
+export async function listSessions(client: UserClient, userId: string): Promise<ResearchSummary[]> {
+  const { data, error } = await client
     .from("research_sessions")
     .select("id, title, pinned, created_at, updated_at")
-    .eq("owner_key", owner)
+    .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Could not load research history.");
   return data ?? [];
 }
 
-export async function getSession(owner: string, id: string): Promise<ResearchSession | null> {
-  const { data } = await supabaseAdmin
+export async function getSession(client: UserClient, userId: string, id: string): Promise<ResearchSession | null> {
+  const { data } = await client
     .from("research_sessions")
     .select("*")
-    .eq("owner_key", owner)
+    .eq("user_id", userId)
     .eq("id", id)
     .maybeSingle();
   return data ? toSession(data as Record<string, unknown>) : null;
 }
 
-export async function recentFindings(owner: string, excludeId?: string) {
-  let query = supabaseAdmin
+export async function recentFindings(client: UserClient, userId: string, excludeId?: string) {
+  let query = client
     .from("research_sessions")
     .select("id, title, key_findings")
-    .eq("owner_key", owner)
+    .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .limit(6);
   if (excludeId) query = query.neq("id", excludeId);
@@ -96,66 +98,66 @@ export async function recentFindings(owner: string, excludeId?: string) {
 }
 
 export async function saveSession(
-  owner: string,
+  client: UserClient,
+  userId: string,
   session: { id?: string | undefined; title: string; messages: ResearchMessage[]; key_findings: string[]; sources_used: ResearchSource[] },
 ): Promise<ResearchSession> {
   const payload = {
-    owner_key: owner,
     title: session.title,
     messages: session.messages as unknown as never,
     key_findings: session.key_findings as unknown as never,
     sources_used: session.sources_used as unknown as never,
     updated_at: new Date().toISOString(),
   };
+  // Updates never rewrite a legacy owner_key. New rows use the verified id as
+  // the compatibility value for the retained legacy columns.
   const query = session.id
-    ? supabaseAdmin.from("research_sessions").update(payload).eq("id", session.id).eq("owner_key", owner)
-    : supabaseAdmin.from("research_sessions").insert(payload);
+    ? client.from("research_sessions").update(payload).eq("id", session.id).eq("user_id", userId)
+    : client.from("research_sessions").insert({ ...payload, owner_key: userId, user_id: userId });
   const { data, error } = await query.select("*").single();
   if (error || !data) throw new Error("Could not save research.");
   return toSession(data as Record<string, unknown>);
 }
 
-export async function renameSession(owner: string, id: string, title: string) {
-  const { error } = await supabaseAdmin
+export async function renameSession(client: UserClient, userId: string, id: string, title: string) {
+  const { error } = await client
     .from("research_sessions")
     .update({ title })
     .eq("id", id)
-    .eq("owner_key", owner);
+    .eq("user_id", userId);
   return !error;
 }
 
-export async function setPinned(owner: string, id: string, pinned: boolean) {
-  const { error } = await supabaseAdmin
+export async function setPinned(client: UserClient, userId: string, id: string, pinned: boolean) {
+  const { error } = await client
     .from("research_sessions")
     .update({ pinned })
     .eq("id", id)
-    .eq("owner_key", owner);
+    .eq("user_id", userId);
   return !error;
 }
 
-export async function deleteSession(owner: string, id: string) {
-  const { error } = await supabaseAdmin.from("research_sessions").delete().eq("id", id).eq("owner_key", owner);
+export async function deleteSession(client: UserClient, userId: string, id: string) {
+  const { error } = await client.from("research_sessions").delete().eq("id", id).eq("user_id", userId);
   return !error;
 }
-
-// ------------------------------------------------------------- rate limit
 
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_PER_WINDOW = 20;
 
-/** Fixed hourly window per visitor. Returns false when the limit is reached. */
-export async function consumeRateLimit(owner: string): Promise<boolean> {
+/** Fixed hourly window per verified user. Returns false at the limit. */
+export async function consumeRateLimit(client: UserClient, userId: string): Promise<boolean> {
   const windowStart = new Date(Math.floor(Date.now() / WINDOW_MS) * WINDOW_MS).toISOString();
-  const { data } = await supabaseAdmin
+  const { data } = await client
     .from("research_rate_limits")
     .select("count")
-    .eq("owner_key", owner)
+    .eq("user_id", userId)
     .eq("window_start", windowStart)
     .maybeSingle();
   const count = data?.count ?? 0;
   if (count >= MAX_PER_WINDOW) return false;
-  await supabaseAdmin
+  const { error } = await client
     .from("research_rate_limits")
-    .upsert({ owner_key: owner, window_start: windowStart, count: count + 1 }, { onConflict: "owner_key,window_start" });
-  return true;
+    .upsert({ owner_key: userId, user_id: userId, window_start: windowStart, count: count + 1 }, { onConflict: "owner_key,window_start" });
+  return !error;
 }

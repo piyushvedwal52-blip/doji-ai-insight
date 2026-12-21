@@ -1,53 +1,58 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const SAFE_ERROR = "Service temporarily unavailable. Please try again.";
-const owner = z.string().min(16).max(64).regex(/^[a-zA-Z0-9-]+$/);
 const id = z.string().uuid();
 
 export const listResearch = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ owner }).parse(d))
-  .handler(async ({ data }) => {
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
     const store = await import("./research-store.server");
     try {
-      return { sessions: await store.listSessions(data.owner) };
+      return { sessions: await store.listSessions(context.supabase, context.userId) };
     } catch {
       return { sessions: [] };
     }
   });
 
 export const getResearch = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ owner, id }).parse(d))
-  .handler(async ({ data }) => {
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id }).parse(d))
+  .handler(async ({ data, context }) => {
     const store = await import("./research-store.server");
-    return { session: await store.getSession(data.owner, data.id) };
+    return { session: await store.getSession(context.supabase, context.userId, data.id) };
   });
 
 export const runResearch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({ owner, id: id.optional(), question: z.string().trim().min(2).max(2000), websiteMode: z.boolean().default(false) }).parse(d),
+    z.object({ id: id.optional(), question: z.string().trim().min(2).max(2000), websiteMode: z.boolean().default(false) }).parse(d),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const store = await import("./research-store.server");
     const { runResearchEngine, WebSearchFailedError } = await import("./research-engine.server");
+    const { supabase, userId } = context;
 
-    if (!(await store.consumeRateLimit(data.owner))) {
+    if (!(await store.consumeRateLimit(supabase, userId))) {
       return { ok: false as const, error: "You've reached the hourly research limit. Please try again later." };
     }
-    const existing = data.id ? await store.getSession(data.owner, data.id) : null;
+    const existing = data.id ? await store.getSession(supabase, userId, data.id) : null;
     if (data.id && !existing) return { ok: false as const, error: "This research no longer exists." };
 
     try {
       const history = existing?.messages ?? [];
       const { result, sources, title, webSources, failover } = await runResearchEngine({
         websiteMode: data.websiteMode,
-        owner: data.owner,
+        supabase,
+        userId,
         sessionId: existing?.id,
         question: data.question,
         history,
       });
       const now = new Date().toISOString();
-      const session = await store.saveSession(data.owner, {
+      const session = await store.saveSession(supabase, userId, {
         id: existing?.id,
         title: existing?.title ?? title,
         messages: [
@@ -73,36 +78,40 @@ export const runResearch = createServerFn({ method: "POST" })
   });
 
 export const renameResearch = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ owner, id, title: z.string().trim().min(1).max(120) }).parse(d))
-  .handler(async ({ data }) => {
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id, title: z.string().trim().min(1).max(120) }).parse(d))
+  .handler(async ({ data, context }) => {
     const store = await import("./research-store.server");
-    return { ok: await store.renameSession(data.owner, data.id, data.title) };
+    return { ok: await store.renameSession(context.supabase, context.userId, data.id, data.title) };
   });
 
 export const pinResearch = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ owner, id, pinned: z.boolean() }).parse(d))
-  .handler(async ({ data }) => {
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id, pinned: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) => {
     const store = await import("./research-store.server");
-    return { ok: await store.setPinned(data.owner, data.id, data.pinned) };
+    return { ok: await store.setPinned(context.supabase, context.userId, data.id, data.pinned) };
   });
 
 export const deleteResearch = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ owner, id }).parse(d))
-  .handler(async ({ data }) => {
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id }).parse(d))
+  .handler(async ({ data, context }) => {
     const store = await import("./research-store.server");
-    return { ok: await store.deleteSession(data.owner, data.id) };
+    return { ok: await store.deleteSession(context.supabase, context.userId, data.id) };
   });
 
 export const saveToBrain = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({ owner, id, note: z.string().trim().max(1000).optional() }).parse(d),
+    z.object({ id, note: z.string().trim().max(1000).optional() }).parse(d),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const store = await import("./research-store.server");
-    const session = await store.getSession(data.owner, data.id);
+    const session = await store.getSession(context.supabase, context.userId, data.id);
     if (!session) return { ok: false };
     const last = [...session.messages].reverse().find((m) => m.role === "assistant" && m.result);
     if (!last?.result) return { ok: false };
     const content = [`${session.title}`, last.result.overview, ...last.result.key_findings.map((f, i) => `${i + 1}. ${f}`)].join("\n");
-    return { ok: await store.saveBrainNote(data.owner, { content, note: data.note, sessionId: session.id }) };
+    return { ok: await store.saveBrainNote(context.supabase, context.userId, { content, note: data.note, sessionId: session.id }) };
   });

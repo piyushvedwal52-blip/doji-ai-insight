@@ -1,3 +1,4 @@
-- [ ] Add permanent Brain preservation guards, soft deletion, Trash and restore-aware news saving.
-- [ ] Add Undo, owner-key backup/restore and complete JSON download.
-- [ ] Verify preservation, existing features, downloads and app diagnostics.
+- [x] Add account ownership, per-user RLS, public-read global data, and safe legacy import functions.
+- [ ] Replace owner-key server calls with verified auth and add email/Google sign-in, reset, and sign-out.
+- [ ] Add legacy import cards, return-to-story saving, and preserve Brain Trash/backup behavior.
+- [ ] Verify account isolation, imports, public/private flows, preservation safeguards, tests, and production build.

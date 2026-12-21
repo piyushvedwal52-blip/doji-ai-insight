@@ -10,10 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BrainRouteImport } from './routes/brain'
 import { Route as DailyBriefRouteImport } from './routes/daily-brief'
 import { Route as DeepResearchRouteImport } from './routes/deep-research'
 import { Route as MarketIntelligenceRouteImport } from './routes/market-intelligence'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ApiDailyBriefRouteImport } from './routes/api/daily-brief'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as IpoIdRouteImport } from './routes/ipo.$id'
@@ -22,6 +24,11 @@ import { Route as ApiPublicIpoSyncRouteImport } from './routes/api/public/ipo-sy
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BrainRoute = BrainRouteImport.update({
@@ -42,6 +49,11 @@ const DeepResearchRoute = DeepResearchRouteImport.update({
 const MarketIntelligenceRoute = MarketIntelligenceRouteImport.update({
   id: '/market-intelligence',
   path: '/market-intelligence',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDailyBriefRoute = ApiDailyBriefRouteImport.update({
@@ -67,10 +79,12 @@ const ApiPublicIpoSyncRoute = ApiPublicIpoSyncRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/brain': typeof BrainRoute
   '/daily-brief': typeof DailyBriefRoute
   '/deep-research': typeof DeepResearchRoute
   '/market-intelligence': typeof MarketIntelligenceRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
   '/ipo/$id': typeof IpoIdRoute
@@ -78,10 +92,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/brain': typeof BrainRoute
   '/daily-brief': typeof DailyBriefRoute
   '/deep-research': typeof DeepResearchRoute
   '/market-intelligence': typeof MarketIntelligenceRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
   '/ipo/$id': typeof IpoIdRoute
@@ -90,10 +106,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/brain': typeof BrainRoute
   '/daily-brief': typeof DailyBriefRoute
   '/deep-research': typeof DeepResearchRoute
   '/market-intelligence': typeof MarketIntelligenceRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/api/daily-brief': typeof ApiDailyBriefRoute
   '/api/health': typeof ApiHealthRoute
   '/ipo/$id': typeof IpoIdRoute
@@ -103,10 +121,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/auth'
     | '/brain'
     | '/daily-brief'
     | '/deep-research'
     | '/market-intelligence'
+    | '/reset-password'
     | '/api/daily-brief'
     | '/api/health'
     | '/ipo/$id'
@@ -114,10 +134,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/auth'
     | '/brain'
     | '/daily-brief'
     | '/deep-research'
     | '/market-intelligence'
+    | '/reset-password'
     | '/api/daily-brief'
     | '/api/health'
     | '/ipo/$id'
@@ -125,10 +147,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/auth'
     | '/brain'
     | '/daily-brief'
     | '/deep-research'
     | '/market-intelligence'
+    | '/reset-password'
     | '/api/daily-brief'
     | '/api/health'
     | '/ipo/$id'
@@ -137,10 +161,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthRoute: typeof AuthRoute
   BrainRoute: typeof BrainRoute
   DailyBriefRoute: typeof DailyBriefRoute
   DeepResearchRoute: typeof DeepResearchRoute
   MarketIntelligenceRoute: typeof MarketIntelligenceRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   ApiDailyBriefRoute: typeof ApiDailyBriefRoute
   ApiHealthRoute: typeof ApiHealthRoute
   IpoIdRoute: typeof IpoIdRoute
@@ -154,6 +180,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/brain': {
@@ -182,6 +215,13 @@ declare module '@tanstack/react-router' {
       path: '/market-intelligence'
       fullPath: '/market-intelligence'
       preLoaderRoute: typeof MarketIntelligenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/daily-brief': {
@@ -217,10 +257,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthRoute: AuthRoute,
   BrainRoute: BrainRoute,
   DailyBriefRoute: DailyBriefRoute,
   DeepResearchRoute: DeepResearchRoute,
   MarketIntelligenceRoute: MarketIntelligenceRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   ApiDailyBriefRoute: ApiDailyBriefRoute,
   ApiHealthRoute: ApiHealthRoute,
   IpoIdRoute: IpoIdRoute,

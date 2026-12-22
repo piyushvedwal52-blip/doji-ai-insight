@@ -2,6 +2,8 @@
 // internal sources, then produce a structured answer. No web calls.
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { istToday, listIpos } from "./ipo-store.server";
 import { generateAiText, searchWeb, type AttemptTrace } from "./provider-router.server";
 import {
@@ -12,6 +14,8 @@ import {
   type ResearchSource,
   type WebSource,
 } from "./research-store.server";
+
+type UserClient = SupabaseClient<Database>;
 
 /** Hard cap on Tavily searches one research question may trigger. */
 export const MAX_WEB_SEARCHES_PER_REQUEST = 1;
@@ -112,19 +116,20 @@ async function ipoContext(): Promise<string> {
   return [`Today (IST): ${istToday()}. Complete IPO list — totals ${counts}. List every matching IPO when asked.`, ...lines].join("\n");
 }
 
-async function pastResearchContext(owner: string, excludeId?: string): Promise<string> {
-  const rows = await recentFindings(owner, excludeId);
+async function pastResearchContext(client: UserClient, userId: string, excludeId?: string): Promise<string> {
+  const rows = await recentFindings(client, userId, excludeId);
   return rows.map((row) => `- ${row.title}: ${row.key_findings.join(" | ")}`).join("\n");
 }
 
 /** Confirmed Brain memories only; empty string means skip silently. */
-async function brainContext(owner: string): Promise<string> {
+async function brainContext(client: UserClient, userId: string): Promise<string> {
   const { confirmedContext } = await import("./brain-store.server");
-  return confirmedContext(owner);
+  return confirmedContext(client, userId);
 }
 
 export async function runResearchEngine(input: {
-  owner: string;
+  supabase: UserClient;
+  userId: string;
   sessionId?: string | undefined;
   question: string;
   history: ResearchMessage[];
@@ -172,8 +177,8 @@ export async function runResearchEngine(input: {
     try {
       if (source === "daily_brief") text = await dailyBriefContext();
       if (source === "ipo") text = await ipoContext();
-      if (source === "past_research") text = await pastResearchContext(input.owner, input.sessionId);
-      if (source === "brain") text = await brainContext(input.owner);
+      if (source === "past_research") text = await pastResearchContext(input.supabase, input.userId, input.sessionId);
+      if (source === "brain") text = await brainContext(input.supabase, input.userId);
     } catch {
       text = "";
     }

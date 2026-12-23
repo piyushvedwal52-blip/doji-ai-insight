@@ -1,3 +1,6 @@
+import { useAuth } from "@/lib/auth";
+import { SignInRequired } from "@/components/sign-in-required";
+import { LegacyBrainImport } from "@/components/legacy-brain-import";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, Globe, History, Info, MessageSquarePlus, Pencil, Pin, Plus, Search, Trash2, X } from "lucide-react";
@@ -39,23 +42,15 @@ export const Route = createFileRoute("/deep-research")({
   component: DeepResearch,
 });
 
-const OWNER_STORAGE = "doji-research-owner";
-
-function useOwnerKey() {
-  const [owner, setOwner] = useState<string | null>(null);
-  useEffect(() => {
-    let key = localStorage.getItem(OWNER_STORAGE);
-    if (!key) {
-      key = crypto.randomUUID();
-      localStorage.setItem(OWNER_STORAGE, key);
-    }
-    setOwner(key);
-  }, []);
-  return owner;
+function DeepResearch() {
+  const { user } = useAuth();
+  if (!user) return <SignInRequired title="Sign in to Deep Research" description="Sign in to access your research and history on every device." redirect="/deep-research" />;
+  return <DeepResearchContent key={user.id} />;
 }
 
-function DeepResearch() {
-  const owner = useOwnerKey();
+function DeepResearchContent() {
+  const { user } = useAuth();
+  const accountId = user?.id;
   const { session: sessionId } = Route.useSearch();
   const navigate = useNavigate({ from: "/deep-research" });
 
@@ -89,25 +84,25 @@ function DeepResearch() {
   // A session counts as finished when the user leaves it (new research,
   // another session, or another page). One Brain analysis per finished session.
   useEffect(() => {
-    if (!owner || !sessionId) return;
+    if (!accountId || !sessionId) return;
     const left = sessionId;
     return () => {
-      void finish({ data: { owner, id: left } }).catch(() => undefined);
+      void finish({ data: { id: left } }).catch(() => undefined);
     };
-  }, [owner, sessionId, finish]);
+  }, [accountId, sessionId, finish]);
 
   const refreshList = useCallback(async () => {
-    if (!owner) return;
-    const result = await fetchList({ data: { owner } }).catch(() => ({ sessions: [] }));
+    if (!accountId) return;
+    const result = await fetchList({ data: {} }).catch(() => ({ sessions: [] }));
     setSessions(result.sessions);
-  }, [owner, fetchList]);
+  }, [accountId, fetchList]);
 
   useEffect(() => {
     void refreshList();
   }, [refreshList]);
 
   useEffect(() => {
-    if (!owner) return;
+    if (!accountId) return;
     setError(null);
     setFollowUp(false);
     setBrainSaved(false);
@@ -118,7 +113,7 @@ function DeepResearch() {
     if (session?.id === sessionId) return;
     let active = true;
     setLoadingSession(true);
-    fetchOne({ data: { owner, id: sessionId } })
+    fetchOne({ data: { id: sessionId } })
       .then((result) => active && setSession(result.session as ResearchSession | null))
       .catch(() => active && setError("This research could not be loaded."))
       .finally(() => active && setLoadingSession(false));
@@ -126,7 +121,7 @@ function DeepResearch() {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, sessionId, fetchOne]);
+  }, [accountId, sessionId, fetchOne]);
 
   function openSession(id?: string) {
     setHistoryOpen(false);
@@ -135,11 +130,11 @@ function DeepResearch() {
   }
 
   async function submit() {
-    if (!owner) return;
+    if (!accountId) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await run({ data: { owner, id: session?.id, question: question.trim(), websiteMode } });
+      const result = await run({ data: { id: session?.id, question: question.trim(), websiteMode } });
       setFailover(websiteMode && result.failover ? (result.failover as ResearchFailover) : null);
       if (!result.ok) {
         setError(result.error);
@@ -158,17 +153,17 @@ function DeepResearch() {
   }
 
   async function togglePin(target: ResearchSummary) {
-    if (!owner) return;
-    await pin({ data: { owner, id: target.id, pinned: !target.pinned } });
+    if (!accountId) return;
+    await pin({ data: { id: target.id, pinned: !target.pinned } });
     if (session?.id === target.id) setSession({ ...session, pinned: !target.pinned });
     void refreshList();
   }
 
   async function renameCurrent() {
-    if (!owner || !session) return;
+    if (!accountId || !session) return;
     const title = window.prompt("Rename research", session.title)?.trim();
     if (!title || title === session.title) return;
-    const result = await rename({ data: { owner, id: session.id, title: title.slice(0, 120) } });
+    const result = await rename({ data: { id: session.id, title: title.slice(0, 120) } });
     if (result.ok) {
       setSession({ ...session, title: title.slice(0, 120) });
       void refreshList();
@@ -176,10 +171,10 @@ function DeepResearch() {
   }
 
   async function confirmDelete() {
-    if (!owner || !pendingDelete) return;
+    if (!accountId || !pendingDelete) return;
     setDeleting(true);
     try {
-      await remove({ data: { owner, id: pendingDelete.id } });
+      await remove({ data: { id: pendingDelete.id } });
       if (session?.id === pendingDelete.id) openSession();
       void refreshList();
     } finally {
@@ -189,10 +184,10 @@ function DeepResearch() {
   }
 
   async function confirmBrain(note: string) {
-    if (!owner || !session) return;
+    if (!accountId || !session) return;
     setBrainBusy(true);
     try {
-      const r = await saveBrain({ data: { owner, id: session.id, ...(note ? { note } : {}) } });
+      const r = await saveBrain({ data: { id: session.id, ...(note ? { note } : {}) } });
       if (r.ok) setBrainSaved(true);
       else setError("Could not save to Brain. Please try again.");
     } catch {
@@ -224,8 +219,11 @@ function DeepResearch() {
     />
   );
 
+  if (!user) return <SignInRequired title="Sign in to Deep Research" description="Sign in to access your research and history on every device." redirect="/deep-research" />;
+
   return (
     <div className="mx-auto max-w-[1380px] p-4 sm:p-6 lg:p-8">
+      <LegacyBrainImport onImported={refreshList} />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2.5 font-display text-3xl font-extrabold text-foreground">

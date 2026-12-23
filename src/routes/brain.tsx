@@ -1,3 +1,6 @@
+import { useAuth } from "@/lib/auth";
+import { SignInRequired } from "@/components/sign-in-required";
+import { LegacyBrainImport } from "@/components/legacy-brain-import";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Brain, Check, Pencil, Pin, Plus, Sparkles, Trash2, X, RotateCcw } from "lucide-react";
@@ -27,11 +30,16 @@ type Memory = {
   source: "manual" | "deep_research" | "daily_brief"; pinned: boolean; created_at: string; deleted_at: string | null;
 };
 
-const OWNER_STORAGE = "doji-research-owner";
-
 function BrainPage() {
+  const { user } = useAuth();
+  if (!user) return <SignInRequired title="Sign in to your Brain" description="Sign in to save and access your memories on every device." redirect="/brain" />;
+  return <BrainContent key={user.id} />;
+}
+
+function BrainContent() {
   const queryClient = useQueryClient();
-  const [owner, setOwner] = useState<string | null>(null);
+  const { user } = useAuth();
+  const accountId = user?.id;
   const [memories, setMemories] = useState<Memory[] | null>(null);
   const [filter, setFilter] = useState<Category | "All">("All");
   const [form, setForm] = useState<{ id?: string; content: string; category: Category } | null>(null);
@@ -51,37 +59,28 @@ function BrainPage() {
   const removeForever = useServerFn(deleteBrainMemoryForever);
   const dismissSuggestion = useServerFn(dismissBrainSuggestion);
 
-  useEffect(() => {
-    let key = localStorage.getItem(OWNER_STORAGE);
-    if (!key) {
-      key = crypto.randomUUID();
-      localStorage.setItem(OWNER_STORAGE, key);
-    }
-    setOwner(key);
-  }, []);
-
   const refresh = useCallback(async () => {
-    if (!owner) return;
+    if (!accountId) return;
     try {
-      const r = await list({ data: { owner } });
-      const t = await list({ data: { owner, trash: true } });
+      const r = await list({ data: {} });
+      const t = await list({ data: { trash: true } });
       setMemories(r.memories as Memory[]);
       setTrash(t.memories as Memory[]);
       setLoadError(false);
       setRevision((n) => n + 1);
     } catch { setLoadError(true); }
-  }, [owner, list]);
+  }, [accountId, list]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   async function submitForm() {
-    if (!owner || !form || !form.content.trim()) return;
+    if (!accountId || !form || !form.content.trim()) return;
     setSaving(true);
     try {
-      const result = form.id ? await update({ data: { owner, id: form.id, content: form.content.trim(), category: form.category } })
-        : await add({ data: { owner, content: form.content.trim(), category: form.category } });
+      const result = form.id ? await update({ data: { id: form.id, content: form.content.trim(), category: form.category } })
+        : await add({ data: { content: form.content.trim(), category: form.category } });
       if (!result.ok) throw new Error("Could not save memory.");
       setForm(null);
       await refresh();
@@ -91,27 +90,27 @@ function BrainPage() {
   }
 
   async function act(memory: Memory, patch: { pinned?: boolean; accept?: boolean }) {
-    if (!owner) return;
+    if (!accountId) return;
     try {
-      const result = await update({ data: { owner, id: memory.id, ...patch } });
+      const result = await update({ data: { id: memory.id, ...patch } });
       if (!result.ok) throw new Error("Update failed");
       await refresh();
     } catch { toast.error("Could not update memory."); }
   }
 
   async function dismiss(memory: Memory) {
-    if (!owner) return;
+    if (!accountId) return;
     try {
-      const result = await dismissSuggestion({ data: { owner, id: memory.id } });
+      const result = await dismissSuggestion({ data: { id: memory.id } });
       if (!result.ok) throw new Error("Dismiss failed");
       await refresh();
     } catch { toast.error("Could not dismiss suggestion."); }
   }
 
   async function restoreItem(memory: Memory) {
-    if (!owner) return;
+    if (!accountId) return;
     try {
-      const result = await restore({ data: { owner, id: memory.id } });
+      const result = await restore({ data: { id: memory.id } });
       if (!result.ok) throw new Error("Restore failed");
       await queryClient.invalidateQueries({ queryKey: ["brain-news-saved"] });
       await refresh();
@@ -120,11 +119,11 @@ function BrainPage() {
   }
 
   async function confirmDelete() {
-    if (!owner || !pendingDelete) return;
+    if (!accountId || !pendingDelete) return;
     setDeleting(true);
     try {
       const memory = pendingDelete;
-      const result = memory.deleted_at ? await removeForever({ data: { owner, id: memory.id } }) : await remove({ data: { owner, id: memory.id } });
+      const result = memory.deleted_at ? await removeForever({ data: { id: memory.id } }) : await remove({ data: { id: memory.id } });
       if (!result.ok) throw new Error("Delete failed");
       await queryClient.invalidateQueries({ queryKey: ["brain-news-saved"] });
       await refresh();
@@ -139,8 +138,11 @@ function BrainPage() {
   const suggested = memories?.filter((m) => m.status === "suggested") ?? [];
   const confirmed = (memories?.filter((m) => m.status === "confirmed") ?? []).filter((m) => filter === "All" || m.category === filter);
 
+  if (!user) return <SignInRequired title="Sign in to your Brain" description="Sign in to save and access your memories on every device." redirect="/brain" />;
+
   return (
     <div className="mx-auto max-w-[1100px] p-4 sm:p-6 lg:p-8">
+      <LegacyBrainImport onImported={refresh} />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2.5 font-display text-3xl font-extrabold text-foreground">
@@ -226,7 +228,7 @@ function BrainPage() {
           </li>)}
         </ul>}
       </section>}
-      <BrainBackup owner={owner} revision={revision} />
+      <BrainBackup revision={revision} onImported={refresh} />
 
       {form && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-4" role="dialog" aria-modal="true">

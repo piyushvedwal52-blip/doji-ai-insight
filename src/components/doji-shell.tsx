@@ -17,6 +17,9 @@ import mountains from "@/assets/doji-mountains.jpg";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { useAuth, accountName, accountInitial } from "@/lib/auth";
+import { toast } from "sonner";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 const navigation = [
   { label: "Home", to: "/", icon: Home },
@@ -103,18 +106,34 @@ function BottomNavigation() {
 }
 
 function AccountChip() {
+  const { user } = useAuth();
   return (
-    <div className="flex items-center gap-3 border-t border-border pt-5">
+    <AccountMenu>
+    <button type="button" aria-label="Sidebar account menu" className="flex w-full items-center gap-3 border-t border-border pt-5 text-left">
       <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-primary text-sm font-bold text-primary-foreground shadow-sm">
-        P
+        {accountInitial(user)}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-foreground">Piyush</p>
+        <p className="truncate text-sm font-bold text-foreground">{accountName(user)}</p>
         <p className="text-xs text-muted-foreground">Free Plan</p>
       </div>
       <ChevronRight className="size-4 text-muted-foreground" />
-    </div>
+    </button>
+    </AccountMenu>
   );
+}
+
+function AccountMenu({ children }: { children: ReactNode }) {
+  const { user, signOut } = useAuth();
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      {user ? <>
+        <div className="max-w-64 break-all px-2 py-1.5 text-xs text-muted-foreground">{user.email}</div>
+        <DropdownMenuItem onSelect={() => { void signOut().catch(() => toast.error("Could not sign out. Please try again.")); }}>Sign out</DropdownMenuItem>
+      </> : <DropdownMenuItem asChild><Link to="/auth">Sign in</Link></DropdownMenuItem>}
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
@@ -144,6 +163,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: (() => void) | undefined 
 
 function TopBar() {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
 
   return (
     <header className="sticky top-0 z-30 flex h-[76px] items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
@@ -175,13 +195,13 @@ function TopBar() {
         <Bell />
         <span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary" />
       </Button>
-      <div className="hidden items-center gap-2 border-l border-border pl-4 sm:flex">
+      <AccountMenu><button type="button" aria-label="Top account menu" className="hidden items-center gap-2 border-l border-border pl-4 sm:flex">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-          P
+          {accountInitial(user)}
         </div>
-        <span className="text-sm font-bold text-foreground">Piyush</span>
+        <span className="text-sm font-bold text-foreground">{accountName(user)}</span>
         <ChevronDown className="size-4 text-muted-foreground" />
-      </div>
+      </button></AccountMenu>
     </header>
   );
 }

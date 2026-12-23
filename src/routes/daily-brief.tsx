@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { useAuth } from "@/lib/auth";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Brain, CheckCircle2, ChevronDown, Ellipsis, Languages } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -56,6 +57,7 @@ const languages = ["Hindi", "English", "Hinglish"] as const;
 type Language = (typeof languages)[number];
 
 export const Route = createFileRoute("/daily-brief")({
+  validateSearch: (search: Record<string, unknown>): { save?: string } => typeof search["save"] === "string" && /^https?:\/\//i.test(search["save"]) ? { save: search["save"] } : {},
   errorComponent: () => <BriefMessage title="Daily Brief unavailable" detail="Verified news could not be loaded. Please try again shortly." />,
   notFoundComponent: () => <BriefMessage title="Daily Brief not found" detail="This page is not available." />,
   head: () => ({ meta: [
@@ -158,7 +160,7 @@ function NewsCard({ item, language, saved, saving, onSave }: {
   const copy = localized(item, language);
   const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(copy.headline)}&udm=50`;
   return (
-    <article className="flex min-h-56 flex-col rounded-lg border border-border bg-card p-5 shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-blue sm:p-6">
+    <article data-story-url={item.source_url} className="flex min-h-56 flex-col rounded-lg border border-border bg-card p-5 shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-blue sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="rounded-full bg-accent px-3 py-1 text-[11px] font-extrabold text-primary">{item.category} News</span>
         <span className="flex items-center gap-1.5 text-xs font-bold text-primary"><CheckCircle2 className="size-4" />Verified</span>
@@ -231,38 +233,42 @@ function DailyBrief() {
   const [retrying, setRetrying] = useState<string[]>([]);
   const [category, setCategory] = useState<(typeof categories)[number]>("All");
   const [language, setLanguage] = useState<Language>("English");
-  const [owner, setOwner] = useState<string | null>(null);
+  const { user } = useAuth();
+  const accountId = user?.id;
+  const { save: pendingStory } = Route.useSearch();
+  const navigate = useNavigate();
+  const returnedStory = useRef<string | null>(null);
   const [savingUrls, setSavingUrls] = useState(new Set<string>());
   const savingRef = useRef(new Set<string>());
   const queryClient = useQueryClient();
   const listSaved = useServerFn(listSavedNews);
   const saveNews = useServerFn(saveBriefToBrain);
   const storyUrls = useMemo(() => [...new Set(results.flatMap((result) => result.items.map((item) => item.source_url)))].sort(), [results]);
-  const savedQueryKey = ["brain-news-saved", owner, storyUrls];
+  const savedQueryKey = ["brain-news-saved", accountId, storyUrls];
   const { data: savedUrls = [] } = useQuery({
     queryKey: savedQueryKey,
     queryFn: async () => {
-      if (!owner) return [];
-      return (await listSaved({ data: { owner, urls: storyUrls } })).urls;
+      if (!accountId) return [];
+      return (await listSaved({ data: { urls: storyUrls } })).urls;
     },
-    enabled: Boolean(owner) && storyUrls.length > 0,
+    enabled: Boolean(accountId) && storyUrls.length > 0,
     staleTime: 0,
     retry: false,
   });
 
   async function saveStory(item: DailyBriefItem) {
     if (savedUrls.includes(item.source_url) || savingRef.current.has(item.source_url)) return;
-    if (!owner) { toast.error("Couldn't save. Try again."); return; }
+    if (!accountId) { await navigate({ to: "/auth", search: { redirect: "/daily-brief", save: item.source_url } }); return; }
     savingRef.current.add(item.source_url);
     setSavingUrls(new Set(savingRef.current));
     try {
       const copy = localized(item, language);
       const result = await saveNews({ data: {
-        owner, sourceUrl: item.source_url, sourceName: item.source_name, newsCategory: item.category,
+        sourceUrl: item.source_url, sourceName: item.source_name, newsCategory: item.category,
         headline: copy.headline, summary: copy.summary,
       } });
       if (!result.ok) throw new Error("save failed");
-      queryClient.setQueriesData<string[]>({ queryKey: ["brain-news-saved", owner] },
+      queryClient.setQueriesData<string[]>({ queryKey: ["brain-news-saved", accountId] },
         (previous) => [...new Set([...(previous ?? []), item.source_url])]);
       toast.success("Saved to Brain");
     } catch {
@@ -276,13 +282,21 @@ function DailyBrief() {
   useEffect(() => {
     const saved = window.localStorage.getItem("doji-brief-language");
     if (languages.includes(saved as Language)) setLanguage(saved as Language);
-    let key = window.localStorage.getItem("doji-research-owner");
-    if (!key) {
-      key = crypto.randomUUID();
-      window.localStorage.setItem("doji-research-owner", key);
-    }
-    setOwner(key);
   }, []);
+
+  useEffect(() => {
+    if (!pendingStory || returnedStory.current === pendingStory) return;
+    const story = results.flatMap((entry) => entry.items).find((item) => item.source_url === pendingStory);
+    if (!story) return;
+    returnedStory.current = pendingStory;
+    setCategory(story.category as (typeof categories)[number]);
+  }, [pendingStory, results]);
+
+  useEffect(() => {
+    if (!pendingStory || !returnedStory.current) return;
+    const card = [...document.querySelectorAll<HTMLElement>("[data-story-url]")].find((element) => element.dataset["storyUrl"] === pendingStory);
+    card?.scrollIntoView({ block: "center" });
+  }, [pendingStory, category, results]);
 
   const loadAll = useRef<() => void>(() => {});
   const attempted = useRef(new Set<string>());

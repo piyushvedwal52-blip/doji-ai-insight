@@ -1,5 +1,4 @@
 import { useAuth } from "@/lib/auth";
-import { SignInRequired } from "@/components/sign-in-required";
 import { LegacyBrainImport } from "@/components/legacy-brain-import";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -44,8 +43,7 @@ export const Route = createFileRoute("/deep-research")({
 
 function DeepResearch() {
   const { user } = useAuth();
-  if (!user) return <SignInRequired title="Sign in to Deep Research" description="Sign in to access your research and history on every device." redirect="/deep-research" />;
-  return <DeepResearchContent key={user.id} />;
+  return <DeepResearchContent key={user?.id} />;
 }
 
 function DeepResearchContent() {
@@ -219,7 +217,6 @@ function DeepResearchContent() {
     />
   );
 
-  if (!user) return <SignInRequired title="Sign in to Deep Research" description="Sign in to access your research and history on every device." redirect="/deep-research" />;
 
   return (
     <div className="mx-auto max-w-[1380px] p-4 sm:p-6 lg:p-8">

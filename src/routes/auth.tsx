@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,9 +8,10 @@ import { Label } from "@/components/ui/label";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { authErrorMessage, safeReturnPath } from "@/lib/auth-flow";
 
 const searchSchema = z.object({
-  redirect: z.enum(["/", "/daily-brief", "/brain", "/deep-research"]).optional(),
+  redirect: z.string().optional(),
   save: z.string().url().max(8000).optional(),
 });
 
@@ -45,20 +45,21 @@ function GoogleButton({ disabled, onClick }: { disabled: boolean; onClick: () =>
 
 function AuthPage() {
   const { user, loading: authLoading } = useAuth();
-  const { redirect = "/", save } = Route.useSearch();
+  const { redirect, save } = Route.useSearch();
+  const destination = safeReturnPath(redirect);
   const navigate = useNavigate();
   const completed = useRef(false);
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [sentEmail, setSentEmail] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [resendAt, setResendAt] = useState(0);
+  const [remaining, setRemaining] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const returnUrl = () => {
     const url = new URL("/auth", window.location.origin);
-    if (redirect !== "/") url.searchParams.set("redirect", redirect);
+    url.searchParams.set("redirect", destination);
     if (save) url.searchParams.set("save", save);
     return url.toString();
   };
@@ -66,50 +67,54 @@ function AuthPage() {
   useEffect(() => {
     if (authLoading || !user || completed.current) return;
     completed.current = true;
-    if (save) {
-      void navigate({ to: "/daily-brief", search: { save }, replace: true });
-    } else {
-      void navigate({ href: redirect, replace: true });
-    }
-  }, [authLoading, navigate, redirect, save, user]);
+    if (save) void navigate({ to: "/daily-brief", search: { save }, replace: true });
+    else void navigate({ href: destination, replace: true });
+  }, [authLoading, navigate, destination, save, user]);
+
+  useEffect(() => {
+    if (!resendAt) return;
+    const update = () => setRemaining(Math.max(0, Math.ceil((resendAt - Date.now()) / 1000)));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
+
+  async function sendCode() {
+    if (busy || Date.now() < resendAt) return;
+    setBusy(true);
+    setError("");
+    const address = sentEmail ?? email.trim();
+    try {
+      const { error: sendError } = await supabase.auth.signInWithOtp({
+        email: address,
+        options: { shouldCreateUser: true, emailRedirectTo: returnUrl() },
+      });
+      if (sendError) throw sendError;
+      setSentEmail(address);
+      setCode("");
+      setRemaining(60);
+      setResendAt(Date.now() + 60_000);
+    } catch (cause) {
+      setError(authErrorMessage(cause, "send"));
+      // Respect the provider's cooldown even when sending is rate limited.
+      if (authErrorMessage(cause, "send") === "Please wait a minute and try again") {
+        setRemaining(60);
+        setResendAt(Date.now() + 60_000);
+      }
+    } finally { setBusy(false); }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!sentEmail) { await sendCode(); return; }
+    if (!/^\d{6}$/.test(code)) { setError("Enter the six-digit code from your email."); return; }
     setBusy(true);
     setError("");
-    setNotice("");
     try {
-      if (mode === "forgot") {
-        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
-        if (resetError) throw resetError;
-        setNotice("Check your email for a password reset link.");
-        return;
-      }
-      if (mode === "signup") {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            data: { full_name: name.trim() },
-            emailRedirectTo: returnUrl(),
-          },
-        });
-        if (signUpError) throw signUpError;
-        if (!data.session) {
-          setNotice("Check your email to confirm your account, then sign in.");
-          return;
-        }
-      } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (signInError) throw signInError;
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not continue. Please try again.");
-    } finally {
-      setBusy(false);
-    }
+      const { error: verifyError } = await supabase.auth.verifyOtp({ email: sentEmail, token: code, type: "email" });
+      if (verifyError) throw verifyError;
+    } catch (cause) { setError(authErrorMessage(cause, "verify")); }
+    finally { setBusy(false); }
   }
 
   async function googleSignIn() {
@@ -119,60 +124,42 @@ function AuthPage() {
       const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: returnUrl() });
       if (result.error) throw result.error;
       if (result.redirected) return;
+      setBusy(false);
     } catch {
       setError("Google sign-in could not be completed. Please try again or use email.");
       setBusy(false);
     }
   }
 
-  const changeMode = (next: typeof mode) => {
-    setMode(next);
-    setError("");
-    setNotice("");
-  };
+  if (authLoading || user) return <div role="status" className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">Loading…</div>;
 
   return (
-    <div className="mx-auto flex max-w-[1100px] justify-center p-4 py-10 sm:p-6 lg:p-8 lg:py-14">
+    <div className="flex min-h-dvh items-center justify-center bg-background p-4 sm:p-6">
       <section className="w-full max-w-md rounded-lg border border-border bg-background p-6 shadow-card sm:p-8">
-        <h1 className="font-display text-2xl font-extrabold text-foreground">
-          {mode === "signin" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password"}
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          {mode === "forgot" ? "Enter your email and we’ll send you a reset link." : "Keep your Brain and research history available on every device."}
-        </p>
-
-        {mode !== "forgot" && <div className="mt-6 grid grid-cols-2 rounded-md bg-surface p-1">
-          <button type="button" onClick={() => changeMode("signin")} className={`rounded px-3 py-2 text-sm font-bold ${mode === "signin" ? "bg-background text-primary shadow-sm" : "text-muted-foreground"}`}>Sign in</button>
-          <button type="button" onClick={() => changeMode("signup")} className={`rounded px-3 py-2 text-sm font-bold ${mode === "signup" ? "bg-background text-primary shadow-sm" : "text-muted-foreground"}`}>Sign up</button>
-        </div>}
-
-        {mode !== "forgot" && <div className="mt-5">
-          <GoogleButton disabled={busy || authLoading} onClick={() => void googleSignIn()} />
+        <h1 className="font-display text-2xl font-extrabold text-foreground">Sign in to DOJI</h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">Continue with Google or a code sent to your email.</p>
+        <div className="mt-6">
+          <GoogleButton disabled={busy} onClick={() => void googleSignIn()} />
           <div className="my-5 flex items-center gap-3"><div className="h-px flex-1 bg-border" /><span className="text-xs font-semibold text-muted-foreground">or</span><div className="h-px flex-1 bg-border" /></div>
-        </div>}
-
+        </div>
         <form onSubmit={submit} className="space-y-4">
-          {mode === "signup" && <div className="space-y-2">
-            <Label htmlFor="auth-name">Name</Label>
-            <Input id="auth-name" autoComplete="name" required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} />
-          </div>}
-          <div className="space-y-2">
+          {sentEmail ? <>
+            <p role="status" className="text-sm text-muted-foreground">Check {sentEmail} for your sign-in code.</p>
+            <div className="space-y-2">
+              <Label htmlFor="auth-code">Six-digit code</Label>
+              <Input key={sentEmail} id="auth-code" type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus required pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} onPaste={(event) => { event.preventDefault(); setCode(event.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6)); }} className="text-center text-xl tracking-[0.35em]" />
+            </div>
+          </> : <div className="space-y-2">
             <Label htmlFor="auth-email">Email</Label>
             <Input id="auth-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
-          </div>
-          {mode !== "forgot" && <div className="space-y-2">
-            <Label htmlFor="auth-password">Password</Label>
-            <Input id="auth-password" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} />
           </div>}
           {error && <p role="alert" className="text-sm font-semibold text-foreground">{error}</p>}
-          {notice && <p role="status" className="rounded-md border border-border bg-surface p-3 text-sm text-muted-foreground">{notice}</p>}
-          <Button type="submit" disabled={busy || authLoading} className="h-11 w-full">
-            {busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}
-          </Button>
+          <Button type="submit" disabled={busy || (!sentEmail && remaining > 0)} className="h-11 w-full">{busy ? "Please wait…" : sentEmail ? "Verify" : "Send code"}</Button>
         </form>
-
-        {mode === "signin" && <button type="button" onClick={() => changeMode("forgot")} className="mt-4 w-full text-center text-sm font-bold text-primary">Forgot password?</button>}
-        {mode === "forgot" && <Button type="button" variant="ghost" onClick={() => { changeMode("signin"); toast.dismiss(); }} className="mt-3 w-full">Back to sign in</Button>}
+        {sentEmail && <div className="mt-4 flex items-center justify-between gap-3">
+          <Button type="button" variant="ghost" disabled={busy || remaining > 0} onClick={() => void sendCode()}>{remaining > 0 ? `Resend code (${remaining}s)` : "Resend code"}</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => { setSentEmail(null); setCode(""); setError(""); }}>Change email</Button>
+        </div>}
       </section>
     </div>
   );

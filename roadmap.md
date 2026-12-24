@@ -1,4 +1,7 @@
-- [x] Add account ownership, per-user RLS, public-read global data, and safe legacy import functions.
-- [ ] Replace owner-key server calls with verified auth and add email/Google sign-in, reset, and sign-out.
-- [ ] Add legacy import cards, return-to-story saving, and preserve Brain Trash/backup behavior.
-- [ ] Verify account isolation, imports, public/private flows, preservation safeguards, tests, and production build.
+- [x] Replace passwords with built-in email OTP and managed Google; establish one full-screen gate.
+- [ ] Configure branded code emails and verify actual email/Google completion (waiting on a verified sender domain and inbox/provider sign-in).
+- [ ] Set hosted email OTP length to 6 and expiration to 600 seconds (user-only authentication settings).
+- [x] Remove verified temporary test records; preserve all 19 unclaimed memories and 30 sessions.
+- [x] Verify signed-out URLs, OTP request/verify UI with simulated responses, real session persistence, sign-out, and mobile layout.
+- [x] Run production build and account-preservation regression tests.
+- [x] Commit final login changes.

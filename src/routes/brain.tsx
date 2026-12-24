@@ -1,5 +1,4 @@
 import { useAuth } from "@/lib/auth";
-import { SignInRequired } from "@/components/sign-in-required";
 import { LegacyBrainImport } from "@/components/legacy-brain-import";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -32,8 +31,7 @@ type Memory = {
 
 function BrainPage() {
   const { user } = useAuth();
-  if (!user) return <SignInRequired title="Sign in to your Brain" description="Sign in to save and access your memories on every device." redirect="/brain" />;
-  return <BrainContent key={user.id} />;
+  return <BrainContent key={user?.id} />;
 }
 
 function BrainContent() {
@@ -138,7 +136,6 @@ function BrainContent() {
   const suggested = memories?.filter((m) => m.status === "suggested") ?? [];
   const confirmed = (memories?.filter((m) => m.status === "confirmed") ?? []).filter((m) => filter === "All" || m.category === filter);
 
-  if (!user) return <SignInRequired title="Sign in to your Brain" description="Sign in to save and access your memories on every device." redirect="/brain" />;
 
   return (
     <div className="mx-auto max-w-[1100px] p-4 sm:p-6 lg:p-8">

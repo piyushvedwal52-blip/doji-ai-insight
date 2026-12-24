@@ -14,3 +14,4 @@
 - The shared Tavily adapter accepts optional domain allowlists so category-specific source restrictions remain isolated to their search calls.
 - Brain active reads exclude deleted_at; permanent deletion is owner-scoped and limited to Trash or explicitly dismissed suggestions, with database DELETE/TRUNCATE guards as defense in depth.
 - Brain backup exports paginate all owner rows, including Trash; key previews return counts only, and owner switching happens only after explicit confirmation using the shared localStorage key.
+- The entire app uses one client-only root beforeLoad account gate; /auth renders without DojiShell, and server functions retain their own verified-token checks. This preserves existing route paths and avoids SSR gates reading browser-only sessions.

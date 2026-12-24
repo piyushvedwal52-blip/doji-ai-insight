@@ -258,7 +258,7 @@ function DailyBrief() {
 
   async function saveStory(item: DailyBriefItem) {
     if (savedUrls.includes(item.source_url) || savingRef.current.has(item.source_url)) return;
-    if (!accountId) { await navigate({ to: "/auth", search: { redirect: "/daily-brief", save: item.source_url } }); return; }
+    if (!accountId) return;
     savingRef.current.add(item.source_url);
     setSavingUrls(new Set(savingRef.current));
     try {

@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
+  redirect,
+  useLocation,
   Link,
   createRootRouteWithContext,
   useRouter,
@@ -14,6 +16,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { DojiShell } from "../components/doji-shell";
 import { AuthProvider } from "@/lib/auth";
+import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -77,6 +80,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  ssr: false,
+  pendingComponent: () => <div role="status" className="flex min-h-dvh items-center justify-center bg-background text-sm text-muted-foreground">Loading…</div>,
+  beforeLoad: async ({ location }) => {
+    if (location.pathname === "/auth" || location.pathname === "/reset-password" || location.pathname.startsWith("/lovable/")) return;
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) throw redirect({ to: "/auth", search: { redirect: location.href }, replace: true });
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -130,13 +140,12 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const isAuth = useLocation({ select: (location) => location.pathname === "/auth" || location.pathname === "/reset-password" });
 
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-      <DojiShell>
-        <Outlet />
-      </DojiShell>
+      {isAuth ? <Outlet /> : <DojiShell><Outlet /></DojiShell>}
       <Toaster />
       </AuthProvider>
     </QueryClientProvider>
